@@ -260,3 +260,9 @@ nav .plus:active{transform:scale(.94)}
 .prog{height:9px;border-radius:99px;background:var(--in);overflow:hidden}.prog i{display:block;height:100%;border-radius:99px}
 .prog i.lo{background:#F97316}.prog i.mid{background:#EAB308}.prog i.hi{background:var(--ok)}
 @media(min-width:800px){.kpis{grid-template-columns:repeat(4,1fr)}.reports{max-width:980px!important}}
+/* ===== Polling station ===== */
+.badge.ps{background:#E0F2FE;color:#075985}
+.pform{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.pform .f{box-shadow:none;padding:0;margin-bottom:10px}.pform .wide,.pgrid .wide{grid-column:1/-1}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pgrid>div{background:var(--in);border-radius:12px;padding:10px 12px}.pgrid small{display:block;color:var(--mut);font-size:12px}.pgrid b{font-size:16px;word-break:break-word}
+.pempty{display:flex;align-items:center;gap:12px;width:100%;border:1.5px dashed #BAE6FD;background:#F0F9FF;color:#075985;border-radius:14px;padding:12px 14px;cursor:pointer;text-align:left}
+.pempty b{display:block;color:#0C4A6E}.pempty small{color:#0369A1}
