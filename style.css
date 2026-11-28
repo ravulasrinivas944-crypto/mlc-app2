@@ -284,11 +284,9 @@ nav .plus:active{transform:scale(.94)}
 .btn.fam{width:100%;margin-top:10px;background:#E0F2FE;color:#075985}
 .hlist{margin-top:10px;display:flex;flex-direction:column}
 .hrow{display:grid;grid-template-columns:16px auto 1fr auto;gap:8px;align-items:center;font-size:13px;padding:7px 0;border-top:1px solid var(--line)}.hrow span,.hrow small{color:var(--mut)}
-/* ===== Owner / tenant families ===== */
-.fpart{font-style:normal;font-size:11.5px;font-weight:700;color:#075985;background:#E0F2FE;border-radius:99px;padding:1px 8px;margin-left:4px;vertical-align:2px}
-.ofam{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.ofam summary{cursor:pointer;color:#075985;font-weight:650;font-size:13.5px;padding:4px 0}
-.ofg>small{display:block;margin:8px 0 0;color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
-.portion{margin-top:12px;background:var(--in);border-radius:12px;padding:10px 12px}.portion>small{display:block;color:var(--mut);font-size:12.5px;margin-bottom:8px}
-.pchips{display:flex;gap:6px;flex-wrap:wrap}
-.pchip{border:0;background:#fff;border-radius:99px;padding:7px 12px;font-size:13px;font-weight:650;color:var(--text);cursor:pointer;box-shadow:0 1px 3px rgba(28,22,34,.08)}
-.pchip.on{background:#0E7490;color:#fff}
+/* ===== Admin: team members ===== */
+.pwrow{display:flex;gap:6px}.pwrow input{flex:1;min-width:0}.pwrow .btn{padding:9px 12px;flex:none}
+.card.made{border:2px solid var(--ok)}.card.made h3{color:#15803D}.card.made .act{flex:1}
+.urow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.urow:last-child{border-bottom:0}.urow.off{opacity:.55}
+.urow .avt{width:38px;height:38px;font-size:13px}.uacts{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.linkbtn.danger{color:#D92D20}.linkbtn[disabled]{opacity:.4}
