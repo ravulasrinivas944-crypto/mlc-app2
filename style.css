@@ -102,3 +102,25 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:4px 6px;bord
  .home-app>.pad>.card{margin-bottom:16px}
  .toast{bottom:24px}
 }
+/* Voter status */
+.sbadge{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:600;white-space:nowrap;margin-top:3px}
+.sbadge.not_registered{background:#fff1db;color:#9a4d00}
+.sbadge.registered{background:#e3f6e8;color:#1f6d34}
+.mem.st-not_registered{border-left:6px solid #f08c00}
+.mem.st-registered{border-left:6px solid #2f9e44}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:-4px 0 10px;padding-bottom:2px;scrollbar-width:none}
+.tab{flex:none;border:1px solid var(--line);background:#fff;color:var(--text);border-radius:99px;padding:8px 13px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.tab b{margin-left:2px}
+.tab.on{background:var(--p);color:#fff;border-color:var(--p)}
+.tab.not_registered.on{background:#f08c00;border-color:#f08c00}
+.tab.registered.on{background:#2f9e44;border-color:#2f9e44}
+.tab.unknown.on{background:#6b5a63;border-color:#6b5a63}
+.tile .todo{display:block;font-size:11px;color:#9a4d00;font-weight:700;margin-top:3px}
+.card.regmsg{border-color:#f5c27a;background:#fffaf2}.card.regmsg .ci{background:#fff1db}.card.regmsg .prev{border-color:#f08c00}.card.regmsg .chip{color:#9a4d00}
+.btn.fill.ask{background:#f08c00;border-color:#f08c00;color:#fff}
+.brow{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;align-items:center}.brow .sbadge{margin-top:0}
+.stbtns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:14px}
+.stbtns .btn{padding:7px 12px;font-size:14px}
+.btn.not_registered-btn{border-color:#f08c00;color:#9a4d00}.btn.not_registered-btn.on{background:#f08c00;color:#fff}
+.btn.registered-btn{border-color:#2f9e44;color:#1f6d34}.btn.registered-btn.on{background:#2f9e44;color:#fff}
+th{font-size:12px;color:var(--mut);font-weight:600;text-align:right;padding:4px 6px}td:not(:first-child){text-align:right}
