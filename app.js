@@ -12,9 +12,9 @@ const sb=supabase.createClient(SUPA_URL,SUPA_KEY);
 /* Voter status: 'registered' | 'not_registered' | '' (unknown). Needs supabase/voter-status.sql. */
 const STATUS={not_registered:{label:'Not registered',icon:'⚠️'},registered:{label:'Registered',icon:'✅'}};
 const normStatus=s=>{s=String(s||'').toLowerCase().replace(/[^a-z]/g,'');return /^(not|un|non)/.test(s)?'not_registered':/regist/.test(s)?'registered':''};
-const fromRow=r=>({id:r.id,ward:r.ward,name:r.name,relType:r.rel_type||'',relName:r.rel_name||'',house:r.house||'',street:r.street||'',phone:r.phone||'',village:r.village||'',age:r.age||'',review:r.review||'',status:r.status||'',statusCol:'status' in r});
+const fromRow=r=>({id:r.id,ward:r.ward,name:r.name,relType:r.rel_type||'',relName:r.rel_name||'',house:r.house||'',street:r.street||'',phone:r.phone||'',village:r.village||'',age:r.age||'',review:r.review||'',status:r.status||'',statusCol:'status' in r,psNo:r.ps_no||'',psName:r.ps_name||'',serial:r.serial_no||'',psCol:'ps_no' in r});
 /* status is only sent once the column exists (or a status is being set), so saving still works before the SQL is run */
-const toRow=m=>({ward:m.ward,name:m.name,rel_type:m.relType||'',rel_name:m.relName||'',house:m.house||'',street:m.street||'',phone:m.phone||'',village:m.village||'',age:m.age||'',review:m.review||'',...((m.status||m.statusCol)?{status:m.status||''}:{})});
+const toRow=m=>({ward:m.ward,name:m.name,rel_type:m.relType||'',rel_name:m.relName||'',house:m.house||'',street:m.street||'',phone:m.phone||'',village:m.village||'',age:m.age||'',review:m.review||'',...((m.status||m.statusCol)?{status:m.status||''}:{}),...((m.psCol||m.psNo||m.psName||m.serial)?{ps_no:m.psNo||'',ps_name:m.psName||'',serial_no:m.serial||''}:{})});
 const idb=(()=>{const open=()=>new Promise((res,rej)=>{const r=indexedDB.open('mlc',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
  return{get:async k=>{try{const d=await open();return await new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}},
   set:async(k,v)=>{try{const d=await open();await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}}})();
@@ -52,7 +52,7 @@ const cmp=(a,b)=>{const x=(a.street||'').trim(),y=(b.street||'').trim();if(!x!==
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const SPELL=[[/ksh|ks/g,'x'],[/ee|ii|ie/g,'i'],[/oo|uu|ou/g,'u'],[/aa/g,'a'],[/([tdbkgpcsj])h/g,'$1'],[/w/g,'v'],[/z/g,'j'],[/q/g,'k'],[/ck/g,'k'],[/([a-z])\1+/g,'$1'],[/y\b/g,'i']];
 const sound=s=>SPELL.reduce((x,[r,v])=>x.replace(r,v),norm(s));
-const hay=m=>m._h||(m._h=(()=>{const name=norm(m.name),rest=norm([m.relType,RELS[m.relType],m.relName,m.house,m.street,m.phone,m.village,m.review?'review '+m.review:'',STATUS[m.status]?STATUS[m.status].label:'',LBL(m.ward),m.ward==='mixed'?'':'ward'+m.ward].join(' '));
+const hay=m=>m._h||(m._h=(()=>{const name=norm(m.name),rest=norm([m.relType,RELS[m.relType],m.relName,m.house,m.street,m.phone,m.village,m.review?'review '+m.review:'',STATUS[m.status]?STATUS[m.status].label:'',LBL(m.ward),m.ward==='mixed'?'':'ward'+m.ward,m.psNo?'ps '+m.psNo+' ps'+m.psNo+' booth '+m.psNo:'',m.serial?'sl '+m.serial+' serial '+m.serial:'',m.psName].join(' '));
   const sName=sound(m.name),all=name+' '+rest;
   return{name,sName,all:all+' '+name.replace(/ /g,''),sAll:sound(all)+' '+sName.replace(/ /g,'')}})());
 /* Returns null when nothing is typed, otherwise a function giving a score (lower = better) or -1 for no match */
@@ -71,8 +71,8 @@ const isDup=(list,m)=>list.some(x=>sameMember(x,m));
 /* Fast duplicate lookup for big imports: index by ward + name */
 const dupIndex=list=>{const ix=new Map();const k=m=>m.ward+'|'+m.name.trim().toLowerCase();const add=m=>{const key=k(m);if(!ix.has(key))ix.set(key,[]);ix.get(key).push(m)};list.forEach(add);return{add,find:m=>(ix.get(k(m))||[]).find(x=>sameMember(x,m))}};
 function parseCSV(t){const rows=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==','){r.push(c);c=''}else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;r.push(c);rows.push(r);r=[];c=''}else c+=ch}if(c||r.length){r.push(c);rows.push(r)}return rows.filter(x=>x.some(y=>y.trim()))}
-const HM={ward:'ward',name:'name',reltype:'relType',relationtype:'relType',relname:'relName',relationname:'relName',houseno:'house',house:'house',housenumber:'house',address:'house',street:'street',streetarea:'street',area:'street',phone:'phone',mobile:'phone',phonenumber:'phone',village:'village',villagetown:'village',town:'village',age:'age',status:'status',voterstatus:'status',registration:'status',registered:'status'};
-const csvOut=l=>['ward,name,relType,relName,house,street,phone,village,age,status'].concat(l.map(m=>[m.ward,m.name,m.relType,m.relName,m.house,m.street,m.phone,m.village,m.age||'',m.status||''].map(x=>'"'+String(x||'').replace(/"/g,'""')+'"').join(','))).join('\n');
+const HM={ward:'ward',name:'name',reltype:'relType',relationtype:'relType',relname:'relName',relationname:'relName',houseno:'house',house:'house',housenumber:'house',address:'house',street:'street',streetarea:'street',area:'street',phone:'phone',mobile:'phone',phonenumber:'phone',village:'village',villagetown:'village',town:'village',age:'age',status:'status',voterstatus:'status',registration:'status',registered:'status',psno:'psNo',pollingstationno:'psNo',pollingstationnumber:'psNo',boothno:'psNo',partno:'psNo',psname:'psName',pollingstationname:'psName',pollingstation:'psName',boothname:'psName',serialno:'serial',slno:'serial',serial:'serial',serialnumber:'serial'};
+const csvOut=l=>['ward,name,relType,relName,house,street,phone,village,age,status,psNo,psName,serialNo'].concat(l.map(m=>[m.ward,m.name,m.relType,m.relName,m.house,m.street,m.phone,m.village,m.age||'',m.status||'',m.psNo||'',m.psName||'',m.serial||''].map(x=>'"'+String(x||'').replace(/"/g,'""')+'"').join(','))).join('\n');
 
 /* ============ COMPONENTS ============ */
 /* Line icons (24x24, stroke) */
@@ -123,15 +123,29 @@ function Acts({m,msgFor,onWa,onSms,onCall,big}){const has=validPhone(m.phone);co
 const MemberCard=({m,showWard,onOpen,contactStatus,...p})=>html`<article className=${'mem'+(m.status?' st-'+m.status:'')}>
   <div className="mh" role="button" tabIndex="0" onClick=${()=>onOpen(m)} onKeyDown=${e=>{if(e.key==='Enter')onOpen(m)}}><${Avatar} name=${m.name}/>
    <div className="mi"><b>${m.name}</b>${(m.relName||m.house)&&html`<span className="ms"><span>${relText(m)}${m.relName&&m.house?' · ':''}<span className="nw">${m.house}</span></span></span>`}${m.street&&html`<span className="ms"><${Icon} n="pin" s=${12}/>${m.street}</span>`}
-    ${(m.status||showWard||m.review)&&html`<span className="mt"><${StatusBadge} s=${m.status}/>${showWard&&html`<${WardBadge} w=${m.ward}/>`}${m.review&&html`<span className="badge rv">Review</span>`}</span>`}</div>
+    ${(m.status||showWard||m.review||m.psNo||m.serial)&&html`<span className="mt"><${StatusBadge} s=${m.status}/>${showWard&&html`<${WardBadge} w=${m.ward}/>`}${(m.psNo||m.serial)&&html`<span className="badge ps">${[m.psNo&&'PS '+m.psNo,m.serial&&'Sl '+m.serial].filter(Boolean).join(' · ')}</span>`}${m.review&&html`<span className="badge rv">Review</span>`}</span>`}</div>
    <${ContactStatus} statuses=${contactStatus}/></div><${Acts} m=${m} ...${p}/></article>`;
-function Detail({m,onStatus,pos,onPrev,onNext,...p}){const cs=p.contactStatus||{};
+/* Polling station no., name and serial no. Empty until the team adds them (for example after a call). */
+function PollingBox({m,onSave}){const has=!!(m.psNo||m.psName||m.serial);const blank={psNo:m.psNo||'',psName:m.psName||'',serial:m.serial||''};
+  const[ed,setEd]=useState(false);const[v,setV]=useState(blank);const[busy,setBusy]=useState(false);
+  useEffect(()=>{setEd(false);setV({psNo:m.psNo||'',psName:m.psName||'',serial:m.serial||''})},[m.id,m.psNo,m.psName,m.serial]);
+  const set=k=>e=>setV({...v,[k]:e.target.value});
+  async function save(){setBusy(true);const ok=await onSave(m,{psNo:v.psNo.trim(),psName:v.psName.trim(),serial:v.serial.trim()});setBusy(false);if(ok)setEd(false)}
+  return html`<div className="sec"><div className="sech"><h4>Polling station</h4>${!ed&&has&&html`<button className="linkbtn" onClick=${()=>setEd(true)}>Edit</button>`}</div>
+   ${ed?html`<div className="pform"><label className="f"><span>Polling station no.</span><input inputMode="numeric" value=${v.psNo} onChange=${set('psNo')} placeholder="e.g. 112"/></label>
+     <label className="f"><span>Serial no.</span><input inputMode="numeric" value=${v.serial} onChange=${set('serial')} placeholder="e.g. 845"/></label>
+     <label className="f wide"><span>Polling station name</span><input value=${v.psName} onChange=${set('psName')} placeholder="e.g. ZPHS Panagal, Room 2"/></label></div>
+     <div className="row"><button className="btn" onClick=${()=>{setEd(false);setV(blank)}}>Cancel</button><button className="btn fill" disabled=${busy} onClick=${save}>${busy?'Saving...':'Save'}</button></div>`
+   :has?html`<div className="pgrid"><div><small>PS No.</small><b>${m.psNo||'—'}</b></div><div><small>Serial No.</small><b>${m.serial||'—'}</b></div><div className="wide"><small>Polling station name</small><b>${m.psName||'—'}</b></div></div>`
+   :html`<button className="pempty" onClick=${()=>setEd(true)}><${Icon} n="plus" s=${18}/><span><b>Add polling station details</b><small>Not added yet. Ask on the call and add here.</small></span></button>`}</div>`}
+function Detail({m,onStatus,onPolling,pos,onPrev,onNext,...p}){const cs=p.contactStatus||{};
   const info=[['family','Relation',relText(m)],['house','House No.',m.house],['pin','Street / Area',m.street],['village','Village / Town',m.village],['cake','Age',m.age],['phone','Phone',m.phone],['alert','To check',m.review]].filter(r=>r[2]);
   return html`<div className="pad detail">
    ${pos&&html`<div className="pager"><button onClick=${onPrev} disabled=${!onPrev} aria-label="Previous member"><${Icon} n="back" s=${18}/></button><span>${fmt(pos[0])} of ${fmt(pos[1])}<small>Swipe left or right for the next member</small></span><button onClick=${onNext} disabled=${!onNext} aria-label="Next member"><${Icon} n="fwd" s=${18}/></button></div>`}
    <div className="dhero"><${Avatar} big name=${m.name}/><h2>${m.name}</h2><div className="brow"><${WardBadge} w=${m.ward}/><${StatusBadge} s=${m.status}/>${m.review&&html`<span className="badge rv">Review</span>`}</div></div>
    <div className="sec"><h4>Voter status</h4><div className="seg" role="group" aria-label="Voter status">${[['not_registered','Not registered'],['registered','Registered'],['','Unknown']].map(([k,l])=>html`<button key=${k||'u'} className=${'sg '+(k||'unknown')+((m.status||'')===k?' on':'')} aria-pressed=${(m.status||'')===k} onClick=${()=>{if((m.status||'')!==k)onStatus(m,k)}}>${l}</button>`)}</div></div>
    <div className="sec"><h4>Details</h4><div className="ilist">${info.map(([i,k,v])=>html`<div key=${k} className="irow"><span className="ii"><${Icon} n=${i} s=${18}/></span><span><small>${k}</small><b>${v}</b></span></div>`)}</div></div>
+   <${PollingBox} m=${m} onSave=${onPolling}/>
    <div className="sec"><h4>Your contact history</h4><div className="chist">${CONTACT_ORDER.map(a=>html`<div key=${a} className=${'ch1'+(cs[a]?' done':'')}><${Icon} n=${CONTACT_ICON[a]} s=${18}/><span>${CONTACT_LABELS[a]}</span><small>${cs[a]?new Date(cs[a].at).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'Not yet'}</small></div>`)}</div></div>
    <div className="dbar"><${Acts} big m=${m} ...${p}/></div></div>`}
 const Sky=()=>html`<svg className="sky" viewBox="0 0 400 90" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#f7b6d2"><rect x="0" y="60" width="40" height="30"/><rect x="45" y="45" width="30" height="45"/><rect x="80" y="55" width="35" height="35"/><path d="M130 90V50a30 30 0 0 1 60 0v40z"/><rect x="140" y="20" width="6" height="30"/><rect x="174" y="20" width="6" height="30"/><rect x="200" y="50" width="35" height="40"/><rect x="240" y="35" width="28" height="55"/><rect x="272" y="58" width="40" height="32"/><path d="M320 90V60a22 22 0 0 1 44 0v30z"/><rect x="368" y="50" width="32" height="40"/></g></svg>`;
@@ -165,6 +179,8 @@ function MemberForm({init,members,onSave,onCancel}){
    <${Field} label="Street / Area"><input value=${f.street} onChange=${set('street')} placeholder="Enter street or area"/><//>
    <${Field} label="Phone Number" err=${e.phone}><input type="tel" inputMode="numeric" value=${f.phone} onChange=${set('phone')} placeholder="Enter phone number"/><//>
    <${Field} label="Village/Town Name"><input value=${f.village} onChange=${set('village')} placeholder="Enter village or town"/><//>
+   <div className="row"><${Field} label="Polling Station No."><input inputMode="numeric" value=${f.psNo||''} onChange=${set('psNo')} placeholder="Optional"/><//><${Field} label="Serial No."><input inputMode="numeric" value=${f.serial||''} onChange=${set('serial')} placeholder="Optional"/><//></div>
+   <${Field} label="Polling Station Name"><input value=${f.psName||''} onChange=${set('psName')} placeholder="Optional"/><//>
    <div className="row"><button className="btn" onClick=${onCancel}>Cancel</button><button className="btn fill" onClick=${submit}>Save Member</button></div></div>`;
 }
 
@@ -281,6 +297,9 @@ function App(){
   const mergeRows=rows=>setRaw(l=>{const byId=new Map(rows.map(r=>[r.id,r]));const out=l.map(x=>byId.has(x.id)?byId.get(x.id):x);const seen=new Set(l.map(x=>x.id));return out.concat(rows.filter(r=>!seen.has(r.id)))});
   async function addMany(list,progress){for(let i=0;i<list.length;i+=500){const chunk=list.slice(i,i+500);const{data,error}=await sb.from('members').insert(chunk.map(toRow)).select();if(error)throw error;mergeRows(data.map(fromRow));await logActivity('member_add',chunk.length);if(progress)progress(Math.min(i+500,list.length))}}
   async function setStatusMany(ids,status){for(let i=0;i<ids.length;i+=200){const chunk=ids.slice(i,i+200);const{data,error}=await sb.from('members').update({status,updated_at:new Date().toISOString()}).in('id',chunk).select();if(error)throw error;mergeRows(data.map(fromRow));await logActivity('member_edit',chunk.length)}}
+  async function savePolling(m,v){const{data,error}=await sb.from('members').update({ps_no:v.psNo,ps_name:v.psName,serial_no:v.serial,updated_at:new Date().toISOString()}).eq('id',m.id).select().single();
+    if(error){setToast({text:'Could not save polling details: '+(navigator.onLine?(/ps_no|ps_name|serial_no/.test(error.message)?'the polling columns are missing. Ask the administrator to run supabase/polling-station.sql.':error.message):'no internet connection.')});return false}
+    mergeRows([fromRow(data)]);await logActivity('member_edit',1,{...actInfo(m),detail:'polling'});setToast({text:'Polling details saved for '+m.name+'.'});return true}
   async function setStatus(m,status){const{data,error}=await sb.from('members').update({status,updated_at:new Date().toISOString()}).eq('id',m.id).select().single();
     if(error){setToast({text:'Could not change the voter status: '+(navigator.onLine?(/status/.test(error.message)?'the status column is missing. Ask the administrator to run supabase/voter-status.sql.':error.message):'no internet connection.')});return}
     mergeRows([fromRow(data)]);await logActivity('status_change',1,{...actInfo(m),detail:status||'unknown'});setToast({text:m.name+': '+(STATUS[status]?STATUS[status].label:'status cleared')+'.'})}
@@ -459,7 +478,7 @@ function App(){
     <p className="count">${fmt(list.length)} ${filt==='all'?'members':(STATUS[filt]?STATUS[filt].label.toLowerCase():'with unknown status')}</p>
     ${list.length?html`<div className="member-grid">${list.slice(0,lim).map(m=>card(m,scr==='all'))}</div>`:html`<div className="empty">${scr==='ward'&&!members.some(m=>m.ward===ward)?LBL(ward)+' has no records yet. Tap + to add the first member.':'No members found.'}</div>`}
     ${list.length>lim&&html`<button className="btn more" onClick=${()=>setLim(lim+150)}>Show more (${fmt(list.length-lim)} left)</button>`}</div>`;
-  else if(scr==='detail'&&cur)body=html`<${Detail} m=${cur} ...${common} onStatus=${setStatus} contactStatus=${contactStatuses[cur.id]} pos=${idx>=0&&navIds.length>1?[idx+1,navIds.length]:null} onPrev=${prevId?()=>stepMember(prevId,'prev'):null} onNext=${nextId?()=>stepMember(nextId,'next'):null}/>`;
+  else if(scr==='detail'&&cur)body=html`<${Detail} m=${cur} ...${common} onStatus=${setStatus} onPolling=${savePolling} contactStatus=${contactStatuses[cur.id]} pos=${idx>=0&&navIds.length>1?[idx+1,navIds.length]:null} onPrev=${prevId?()=>stepMember(prevId,'prev'):null} onNext=${nextId?()=>stepMember(nextId,'next'):null}/>`;
   else if(scr==='detail')body=html`<div className="pad"><div className="empty">This member is no longer in the list.</div></div>`;
   else if(scr==='form')body=html`<${MemberForm} init=${edit||{ward:ward?ward:'',name:'',relType:'F',relName:'',house:'',street:'',phone:'',village:'Nalgonda',status:''}} members=${members} onSave=${save} onCancel=${backToPrevious}/>`;
   else if(scr==='messages')body=html`<div className="pad">
