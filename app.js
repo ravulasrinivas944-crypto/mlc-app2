@@ -12,9 +12,9 @@ const sb=supabase.createClient(SUPA_URL,SUPA_KEY);
 /* Voter status: 'registered' | 'not_registered' | '' (unknown). Needs supabase/voter-status.sql. */
 const STATUS={not_registered:{label:'Not registered',icon:'⚠️'},registered:{label:'Registered',icon:'✅'}};
 const normStatus=s=>{s=String(s||'').toLowerCase().replace(/[^a-z]/g,'');return /^(not|un|non)/.test(s)?'not_registered':/regist/.test(s)?'registered':''};
-const fromRow=r=>({id:r.id,ward:r.ward,name:r.name,relType:r.rel_type||'',relName:r.rel_name||'',house:r.house||'',street:r.street||'',phone:r.phone||'',village:r.village||'',age:r.age||'',review:r.review||'',status:r.status||'',statusCol:'status' in r,psNo:r.ps_no||'',psName:r.ps_name||'',serial:r.serial_no||'',psCol:'ps_no' in r});
+const fromRow=r=>({id:r.id,ward:r.ward,name:r.name,relType:r.rel_type||'',relName:r.rel_name||'',house:r.house||'',street:r.street||'',phone:r.phone||'',village:r.village||'',age:r.age||'',review:r.review||'',status:r.status||'',statusCol:'status' in r,psNo:r.ps_no||'',psName:r.ps_name||'',serial:r.serial_no||'',psCol:'ps_no' in r,famTag:r.family_tag||'',famCol:'family_tag' in r});
 /* status is only sent once the column exists (or a status is being set), so saving still works before the SQL is run */
-const toRow=m=>({ward:m.ward,name:m.name,rel_type:m.relType||'',rel_name:m.relName||'',house:m.house||'',street:m.street||'',phone:m.phone||'',village:m.village||'',age:m.age||'',review:m.review||'',...((m.status||m.statusCol)?{status:m.status||''}:{}),...((m.psCol||m.psNo||m.psName||m.serial)?{ps_no:m.psNo||'',ps_name:m.psName||'',serial_no:m.serial||''}:{})});
+const toRow=m=>({ward:m.ward,name:m.name,rel_type:m.relType||'',rel_name:m.relName||'',house:m.house||'',street:m.street||'',phone:m.phone||'',village:m.village||'',age:m.age||'',review:m.review||'',...((m.status||m.statusCol)?{status:m.status||''}:{}),...((m.psCol||m.psNo||m.psName||m.serial)?{ps_no:m.psNo||'',ps_name:m.psName||'',serial_no:m.serial||''}:{}),...((m.famCol||m.famTag)?{family_tag:m.famTag||''}:{})});
 const idb=(()=>{const open=()=>new Promise((res,rej)=>{const r=indexedDB.open('mlc',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
  return{get:async k=>{try{const d=await open();return await new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}},
   set:async(k,v)=>{try{const d=await open();await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}}})();
@@ -120,11 +120,71 @@ function Acts({m,msgFor,onWa,onSms,onCall,big}){const has=validPhone(m.phone);co
   return html`<div className=${'acts'+(big?' big':'')}><a className=${'act wa'+(ask?' ask':'')+(has?'':' off')} href=${has?`https://wa.me/${waNum(m.phone)}?text=${body}`:undefined} target="_blank" rel="noopener" onClick=${e=>has&&onWa(e,m)}><${Icon} n="msg" s=${18}/><span>${!has?'No phone number':ask?'Ask to register':'WhatsApp'}</span></a>
    <a className=${'act ic'+(has?'':' off')} href=${has?`sms:${ten(m.phone)}?body=${body}`:undefined} onClick=${e=>has&&onSms(e,m)} aria-label="SMS"><${Icon} n="sms" s=${18}/>${big&&html`<span>SMS</span>`}</a>
    <a className=${'act ic'+(has?'':' off')} href=${has?`tel:${ten(m.phone)}`:undefined} onClick=${()=>has&&onCall(m)} aria-label="Call"><${Icon} n="phone" s=${18}/>${big&&html`<span>Call</span>`}</a></div>`}
-const MemberCard=({m,showWard,onOpen,contactStatus,...p})=>html`<article className=${'mem'+(m.status?' st-'+m.status:'')}>
+const MemberCard=({m,showWard,onOpen,contactStatus,team,me,...p})=>html`<article className=${'mem'+(m.status?' st-'+m.status:'')}>
   <div className="mh" role="button" tabIndex="0" onClick=${()=>onOpen(m)} onKeyDown=${e=>{if(e.key==='Enter')onOpen(m)}}><${Avatar} name=${m.name}/>
-   <div className="mi"><b>${m.name}</b>${(m.relName||m.house)&&html`<span className="ms"><span>${relText(m)}${m.relName&&m.house?' · ':''}<span className="nw">${m.house}</span></span></span>`}${m.street&&html`<span className="ms"><${Icon} n="pin" s=${12}/>${m.street}</span>`}
+   <div className="mi"><b>${m.name}</b>${(m.relName||m.house)&&html`<span className="ms"><span>${relText(m)}${m.relName&&m.house?' · ':''}<span className="nw">${m.house}</span></span></span>`}${m.street&&html`<span className="ms"><${Icon} n="pin" s=${12}/>${m.street}</span>`}<${TeamLine} list=${team} me=${me}/>
     ${(m.status||showWard||m.review||m.psNo||m.serial)&&html`<span className="mt"><${StatusBadge} s=${m.status}/>${showWard&&html`<${WardBadge} w=${m.ward}/>`}${(m.psNo||m.serial)&&html`<span className="badge ps">${[m.psNo&&'PS '+m.psNo,m.serial&&'Sl '+m.serial].filter(Boolean).join(' · ')}</span>`}${m.review&&html`<span className="badge rv">Review</span>`}</span>`}</div>
    <${ContactStatus} statuses=${contactStatus}/></div><${Acts} m=${m} ...${p}/></article>`;
+/* ============ TEAM CONTACTS + FAMILIES ============ */
+const ago=t=>{const s=Math.max(0,(Date.now()-Date.parse(t))/1000);return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<86400?Math.floor(s/3600)+' hr ago':Math.floor(s/86400)+(s<172800?' day ago':' days ago')};
+const isMe=(email,me)=>!!(email&&me&&email.toLowerCase()===me.toLowerCase());
+const who=(email,me)=>isMe(email,me)?'You':shortName(email);
+/* Adds one contact row to {memberId: [{email,action,at,family}]}, newest first, ignoring duplicates */
+const addTeam=(map,e)=>{if(e.member_id==null)return map;const k=String(e.member_id);
+  const c={email:String(e.user_email||'').toLowerCase(),action:String(e.action).replace('contact_',''),at:e.created_at,family:e.detail==='family'};
+  const l=map[k]||[];if(l.some(x=>x.email===c.email&&x.action===c.action&&Math.abs(Date.parse(x.at)-Date.parse(c.at))<15000))return map;
+  map[k]=[...l,c].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,20);return map};
+const statusOf=list=>{const s={};(list||[]).forEach(c=>{if(!s[c.action]||Date.parse(c.at)>Date.parse(s[c.action].at))s[c.action]={at:c.at}});return s};
+const TeamLine=({list,me})=>list&&list.length?html`<span className=${'tline'+(isMe(list[0].email,me)?' me':'')}><${Icon} n=${CONTACT_ICON[list[0].action]||'phone'} s=${12} w=${2.4}/>${who(list[0].email,me)} · ${list[0].family?'via family':CONTACT_LABELS[list[0].action]} · ${ago(list[0].at)}${list.length>1?html` <b>+${list.length-1}</b>`:''}</span>`:null;
+/* Same ward + same house number = one family */
+const houseKey=m=>{const h=String(m.house||'').toLowerCase().replace(/^\s*(h\.?\s*no\.?|hno|house\s*no\.?)\s*[:.\-]?\s*/,'').replace(/\s+/g,'');return h.length>=2?m.ward+'|'+h:null};
+/* Same house can hold more than one family (tenants). Members are linked into one family when
+   one is the other's father/husband/mother (relation name = their name) or they share a family surname
+   (a word found in both their own name and their relation's name). People with no surname clue join the
+   family they share a word with, else the biggest family in the house. Owner/Tenant set by hand always wins. */
+const PORTIONS=['Owner','Tenant 1','Tenant 2','Tenant 3'];
+const COMMON_WORDS=new Set('reddy reddi kumar kumari rao goud gowd devi bai md mohd mohammed mohammad shaik sheik sk syed begum sri shri naik nayak yadav chary chari babu raju lal singh khan bee amma ammal'.split(' '));
+const nameWords=s=>norm(s).split(' ').filter(w=>w.length>=3&&!COMMON_WORDS.has(w));
+function buildFamilies(list){const byHouse=new Map();list.forEach(m=>{const k=houseKey(m);if(!k)return;if(!byHouse.has(k))byHouse.set(k,[]);byHouse.get(k).push(m)});
+  const keyOf=new Map(),groups=new Map(),houseGroups=new Map();
+  byHouse.forEach((ms,hk)=>{const comps=[];const tagged=new Map(),auto=[];
+    ms.forEach(m=>{const tg=String(m.famTag||'').trim();if(tg){if(!tagged.has(tg))tagged.set(tg,[]);tagged.get(tg).push(m)}else auto.push(m)});
+    const par=auto.map((_,i)=>i);const f=i=>par[i]===i?i:(par[i]=f(par[i]));const u=(a,b)=>{const x=f(a),y=f(b);if(x!==y)par[x]=y};
+    const info=auto.map(m=>{const nt=nameWords(m.name),rt=nameWords(m.relName);return{nt,rt,sur:nt.filter(w=>rt.includes(w)),n:norm(m.name),r:norm(m.relName)}});
+    const rel=(a,b)=>(a.r&&a.r===b.n)||(a.rt.length>=2&&a.rt.every(w=>b.nt.includes(w)));
+    for(let i=0;i<auto.length;i++)for(let j=i+1;j<auto.length;j++){const a=info[i],b=info[j];
+      if(rel(a,b)||rel(b,a)||a.sur.some(w=>b.nt.includes(w)||b.rt.includes(w))||b.sur.some(w=>a.nt.includes(w)||a.rt.includes(w)))u(i,j)}
+    const size=i=>auto.filter((_,k)=>f(k)===f(i)).length;
+    auto.forEach((_,i)=>{if(info[i].sur.length||size(i)>1)return;
+      const words=new Set([...info[i].nt,...info[i].rt]);let best=-1;
+      auto.forEach((_,j)=>{if(j===i||best>=0)return;if([...info[j].nt,...info[j].rt].some(w=>words.has(w)))best=j});
+      if(best<0)auto.forEach((_,j)=>{if(j!==i&&(best<0||size(j)>size(best)))best=j});
+      if(best>=0)u(i,best)});
+    const cm=new Map();auto.forEach((m,i)=>{const r=f(i);if(!cm.has(r))cm.set(r,[]);cm.get(r).push(m)});
+    cm.forEach(g=>comps.push({key:hk+'|a'+g[0].id,ms:g,tag:''}));
+    PORTIONS.concat([...tagged.keys()].filter(x=>!PORTIONS.includes(x))).forEach(tg=>{if(tagged.has(tg))comps.push({key:hk+'|t:'+tg,ms:tagged.get(tg),tag:tg})});
+    houseGroups.set(hk,comps);comps.forEach(c=>{groups.set(c.key,c);c.ms.forEach(m=>keyOf.set(m.id,c.key))})});
+  return{keyOf,groups,houseGroups}}
+const firstName=n=>String(n||'').trim().split(/\s+/)[0]||'';
+function FamilyBox({m,family,otherFams,teamFor,me,onOpen,onMarkFamily,onPortion}){const others=(family||[]).filter(x=>x.id!==m.id);const of=otherFams||[];
+  if(!others.length&&!of.length)return null;
+  const nNot=family.filter(x=>x.status==='not_registered').length,nReg=family.filter(x=>x.status==='registered').length;
+  const pending=others.filter(x=>!teamFor(x).length);
+  return html`<div className="sec"><h4>Family${m.famTag?' · '+m.famTag:''}</h4>
+   <p className="fsum">${family.length} ${family.length>1?'votes':'vote'} in this family${nReg?' · '+nReg+' registered':''}${nNot?' · '+nNot+' not registered':''}</p>
+   <div className="flist">${others.map(x=>html`<button key=${x.id} className="frow" onClick=${()=>onOpen(x)}><${Avatar} name=${x.name}/><span className="ft"><b>${x.name}</b><small>${relText(x)||x.street}</small><${TeamLine} list=${teamFor(x)} me=${me}/></span><${StatusBadge} s=${x.status}/><span className="chev"><${Icon} n="fwd" s=${16}/></span></button>`)}</div>
+   ${pending.length>0&&html`<button className="btn fam" onClick=${()=>onMarkFamily(pending)}><${Icon} n="users" s=${16}/>Spoke to the family: mark ${pending.length} more as contacted</button>`}
+   ${of.length>0&&html`<details className="ofam"><summary>Also at H.No. ${m.house}: ${of.length} other ${of.length>1?'families':'family'} (${(n=>n+(n>1?' people':' person'))(of.reduce((s,g)=>s+g.ms.length,0))})</summary>${of.map(g=>html`<div key=${g.key} className="ofg"><small>${g.tag||'Other family'}</small>${g.ms.map(x=>html`<button key=${x.id} className="frow" onClick=${()=>onOpen(x)}><${Avatar} name=${x.name}/><span className="ft"><b>${x.name}</b><small>${relText(x)}</small></span><${StatusBadge} s=${x.status}/><span className="chev"><${Icon} n="fwd" s=${16}/></span></button>`)}</div>`)}</details>`}
+   <div className="portion"><small>Same house but a different family (rent)? Mark ${firstName(m.name)} as:</small>
+    <div className="pchips">${['',...PORTIONS].map(pt=>html`<button key=${pt||'auto'} className=${'pchip'+((m.famTag||'')===pt?' on':'')} aria-pressed=${(m.famTag||'')===pt} onClick=${()=>{if((m.famTag||'')!==pt)onPortion(m,pt)}}>${pt||'Auto'}</button>`)}</div></div></div>`}
+function FamilyCard({g,teamFor,me,onOpen,onMarkFamily,onCall}){const ms=g.members,head=ms[0];const sub=g.of>1?(g.tag||'Family '+g.no+' of '+g.of):'';
+  const nNot=ms.filter(x=>x.status==='not_registered').length,nReg=ms.filter(x=>x.status==='registered').length;
+  const best=ms.find(x=>validPhone(x.phone));const pending=ms.filter(x=>!teamFor(x).length);
+  return html`<article className="fam-card"><div className="fh"><span className="ii"><${Icon} n="house" s=${18}/></span><span className="ft"><b>${head.house?'H.No. '+head.house:head.name}${sub&&html` <em className="fpart">${sub}</em>`}</b><small>${head.street||LBL(head.ward)}</small></span><span className="fc">${ms.length} ${ms.length>1?'votes':'vote'}</span></div>
+   ${(nNot||nReg)&&html`<div className="fchips">${nNot>0&&html`<span className="sbadge not_registered"><i></i>${nNot} not registered</span>`}${nReg>0&&html`<span className="sbadge registered"><i></i>${nReg} registered</span>`}</div>`}
+   <div className="flist">${ms.map(x=>html`<button key=${x.id} className="frow" onClick=${()=>onOpen(x)}><${Avatar} name=${x.name}/><span className="ft"><b>${x.name}</b><small>${relText(x)}</small><${TeamLine} list=${teamFor(x)} me=${me}/></span><${StatusBadge} s=${x.status}/><span className="chev"><${Icon} n="fwd" s=${16}/></span></button>`)}</div>
+   <div className="facts">${best?html`<a className="act wa" href=${`tel:${ten(best.phone)}`} onClick=${()=>onCall(best)}><${Icon} n="phone" s=${17}/><span>Call ${firstName(best.name)}</span></a>`:html`<span className="mut nophone">No phone number in this family</span>`}
+    ${pending.length>0&&ms.length>1&&html`<button className="act ic" onClick=${()=>onMarkFamily(pending)}><${Icon} n="users" s=${17}/><span>Spoke to family</span></button>`}</div></article>`}
 /* Polling station no., name and serial no. Empty until the team adds them (for example after a call). */
 function PollingBox({m,onSave}){const has=!!(m.psNo||m.psName||m.serial);const blank={psNo:m.psNo||'',psName:m.psName||'',serial:m.serial||''};
   const[ed,setEd]=useState(false);const[v,setV]=useState(blank);const[busy,setBusy]=useState(false);
@@ -138,7 +198,7 @@ function PollingBox({m,onSave}){const has=!!(m.psNo||m.psName||m.serial);const b
      <div className="row"><button className="btn" onClick=${()=>{setEd(false);setV(blank)}}>Cancel</button><button className="btn fill" disabled=${busy} onClick=${save}>${busy?'Saving...':'Save'}</button></div>`
    :has?html`<div className="pgrid"><div><small>PS No.</small><b>${m.psNo||'—'}</b></div><div><small>Serial No.</small><b>${m.serial||'—'}</b></div><div className="wide"><small>Polling station name</small><b>${m.psName||'—'}</b></div></div>`
    :html`<button className="pempty" onClick=${()=>setEd(true)}><${Icon} n="plus" s=${18}/><span><b>Add polling station details</b><small>Not added yet. Ask on the call and add here.</small></span></button>`}</div>`}
-function Detail({m,onStatus,onPolling,pos,onPrev,onNext,...p}){const cs=p.contactStatus||{};
+function Detail({m,onStatus,onPolling,pos,onPrev,onNext,team,me,family,otherFams,teamFor,onMarkFamily,onPortion,...p}){const cs=p.contactStatus||{};
   const info=[['family','Relation',relText(m)],['house','House No.',m.house],['pin','Street / Area',m.street],['village','Village / Town',m.village],['cake','Age',m.age],['phone','Phone',m.phone],['alert','To check',m.review]].filter(r=>r[2]);
   return html`<div className="pad detail">
    ${pos&&html`<div className="pager"><button onClick=${onPrev} disabled=${!onPrev} aria-label="Previous member"><${Icon} n="back" s=${18}/></button><span>${fmt(pos[0])} of ${fmt(pos[1])}<small>Swipe left or right for the next member</small></span><button onClick=${onNext} disabled=${!onNext} aria-label="Next member"><${Icon} n="fwd" s=${18}/></button></div>`}
@@ -146,7 +206,9 @@ function Detail({m,onStatus,onPolling,pos,onPrev,onNext,...p}){const cs=p.contac
    <div className="sec"><h4>Voter status</h4><div className="seg" role="group" aria-label="Voter status">${[['not_registered','Not registered'],['registered','Registered'],['','Unknown']].map(([k,l])=>html`<button key=${k||'u'} className=${'sg '+(k||'unknown')+((m.status||'')===k?' on':'')} aria-pressed=${(m.status||'')===k} onClick=${()=>{if((m.status||'')!==k)onStatus(m,k)}}>${l}</button>`)}</div></div>
    <div className="sec"><h4>Details</h4><div className="ilist">${info.map(([i,k,v])=>html`<div key=${k} className="irow"><span className="ii"><${Icon} n=${i} s=${18}/></span><span><small>${k}</small><b>${v}</b></span></div>`)}</div></div>
    <${PollingBox} m=${m} onSave=${onPolling}/>
-   <div className="sec"><h4>Your contact history</h4><div className="chist">${CONTACT_ORDER.map(a=>html`<div key=${a} className=${'ch1'+(cs[a]?' done':'')}><${Icon} n=${CONTACT_ICON[a]} s=${18}/><span>${CONTACT_LABELS[a]}</span><small>${cs[a]?new Date(cs[a].at).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'Not yet'}</small></div>`)}</div></div>
+   <${FamilyBox} m=${m} family=${family} otherFams=${otherFams} teamFor=${teamFor} me=${me} onOpen=${p.onOpen} onMarkFamily=${onMarkFamily} onPortion=${onPortion}/>
+   <div className="sec"><h4>Contact history · whole team</h4><div className="chist">${CONTACT_ORDER.map(a=>{const last=(team||[]).find(c=>c.action===a);return html`<div key=${a} className=${'ch1'+(last?' done':'')}><${Icon} n=${CONTACT_ICON[a]} s=${18}/><span>${CONTACT_LABELS[a]}</span><small>${last?who(last.email,me)+' · '+ago(last.at):'Not yet'}</small></div>`})}</div>
+    ${team&&team.length>0?html`<div className="hlist">${team.slice(0,8).map((c,i)=>html`<div key=${i} className="hrow"><${Icon} n=${CONTACT_ICON[c.action]||'phone'} s=${14}/><b>${who(c.email,me)}</b><span>${c.family?'marked via family':CONTACT_LABELS[c.action]}</span><small>${new Date(c.at).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</small></div>`)}</div>`:html`<p className="mut" style=${{margin:'10px 0 0'}}>Nobody in the team has contacted this person yet.</p>`}</div>
    <div className="dbar"><${Acts} big m=${m} ...${p}/></div></div>`}
 const Sky=()=>html`<svg className="sky" viewBox="0 0 400 90" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#f7b6d2"><rect x="0" y="60" width="40" height="30"/><rect x="45" y="45" width="30" height="45"/><rect x="80" y="55" width="35" height="35"/><path d="M130 90V50a30 30 0 0 1 60 0v40z"/><rect x="140" y="20" width="6" height="30"/><rect x="174" y="20" width="6" height="30"/><rect x="200" y="50" width="35" height="40"/><rect x="240" y="35" width="28" height="55"/><rect x="272" y="58" width="40" height="32"/><path d="M320 90V60a22 22 0 0 1 44 0v30z"/><rect x="368" y="50" width="32" height="40"/></g></svg>`;
 
@@ -158,7 +220,7 @@ function Login(){
    <label className="f"><span>Email</span><input type="email" autoComplete="username" value=${em} onChange=${e=>setEm(e.target.value)}/></label>
    <label className="f"><span>Password</span><input type="password" autoComplete="current-password" value=${pw} onChange=${e=>setPw(e.target.value)} onKeyDown=${e=>{if(e.key==='Enter')go()}}/></label>
    ${err&&html`<p className="err" role="alert">${err}</p>`}<button className="btn fill" style=${{width:'100%'}} disabled=${busy} onClick=${go}>${busy?'Signing in...':'Sign in'}</button>
-   <p className="mut activity-disclosure">Tester activity may be logged for ${ADMIN_EMAIL}: sign-ins, member changes, and Call/SMS/WhatsApp clicks. Passwords and message text are not recorded. The dashboard shows 30 days; stored records remain in Supabase until deleted.</p></div></div>`;
+   <p className="mut activity-disclosure">Tester activity may be logged for ${ADMIN_EMAIL}: sign-ins, member changes, and Call/SMS/WhatsApp clicks. Your Call/SMS/WhatsApp clicks are shown to the team so nobody calls the same person twice. Passwords and message text are not recorded. The dashboard shows 30 days; stored records remain in Supabase until deleted.</p></div></div>`;
 }
 
 function MemberForm({init,members,onSave,onCancel}){
@@ -201,19 +263,19 @@ function Reports({members}){
   useEffect(()=>{load()},[]);
   if(!events)return html`<div className="pad">${err?html`<div className="card"><p className="err" role="alert">${err}</p><button className="btn fill" onClick=${load}>Try again</button></div>`:html`<div className="empty">Loading report...</div>`}</div>`;
   const[a,b]=periodRange(p);const ev=events.filter(e=>{const t=Date.parse(e.created_at);return t>=a&&t<b});
-  const contacts=ev.filter(isContact);const cnt=k=>contacts.filter(e=>e.action==='contact_'+k).length;
-  const people=new Set(contacts.filter(e=>e.member_id!=null).map(e=>String(e.member_id)));
+  const contacts=ev.filter(e=>isContact(e)&&e.detail!=='family');const cnt=k=>contacts.filter(e=>e.action==='contact_'+k).length;
+  const people=new Set(ev.filter(e=>isContact(e)&&e.member_id!=null).map(e=>String(e.member_id)));
   const regMarked=ev.filter(e=>e.action==='status_change'&&e.detail==='registered').length;
   const added=ev.filter(e=>e.action==='member_add').reduce((s,e)=>s+(e.record_count||1),0);
   const team={};ev.forEach(e=>{if(e.action==='sign_in'&&!team[e.user_email])return;const u=team[e.user_email]=team[e.user_email]||{email:e.user_email,whatsapp:0,sms:0,call:0,people:new Set(),adds:0,reg:0,last:e.created_at};
-    if(isContact(e)){u[e.action.slice(8)]++;if(e.member_id!=null)u.people.add(String(e.member_id))}
+    if(isContact(e)){if(e.detail!=='family')u[e.action.slice(8)]++;if(e.member_id!=null)u.people.add(String(e.member_id))}
     else if(e.action==='member_add')u.adds+=e.record_count||1;else if(e.action==='status_change'&&e.detail==='registered')u.reg++;
     if(Date.parse(e.created_at)>Date.parse(u.last))u.last=e.created_at});
   const rows=Object.values(team).map(u=>({...u,total:u.whatsapp+u.sms+u.call})).sort((x,y)=>y.total-x.total||y.adds-x.adds);
   const active=new Set(ev.map(e=>e.user_email)).size;
   /* Daily contacts, last 14 days */
   const t0=startOfDay(Date.now());const days=Array.from({length:14},(_,i)=>t0-(13-i)*DAY);const dc={};
-  events.filter(isContact).forEach(e=>{const k=startOfDay(Date.parse(e.created_at));dc[k]=(dc[k]||0)+1});const mx=Math.max(1,...days.map(d=>dc[d]||0));
+  events.filter(e=>isContact(e)&&e.detail!=='family').forEach(e=>{const k=startOfDay(Date.parse(e.created_at));dc[k]=(dc[k]||0)+1});const mx=Math.max(1,...days.map(d=>dc[d]||0));
   /* Not-registered follow-up by ward (everyone contacted in the last 30 days) */
   const reached=new Set(events.filter(e=>isContact(e)&&e.member_id!=null).map(e=>String(e.member_id)));
   const wp={};members.forEach(m=>{if(m.status!=='not_registered')return;const w=wp[m.ward]=wp[m.ward]||{ward:m.ward,total:0,reached:0};w.total++;if(reached.has(String(m.id)))w.reached++});
@@ -275,7 +337,7 @@ function Settings({members,addMany,setStatusMany,onLogout,userEmail,activityIssu
    ${info&&html`<p className="mut">${info}</p>`}${out&&html`<textarea readOnly value=${out} style=${{marginTop:8}}/>`}</div>
    <div className="card"><h3>Live data</h3><p className="mut">Records are stored online and shared with the whole team. Any addition, edit or deletion shows up on every phone within seconds. Saved data stays available to view without internet, but changes need a connection. Rows marked REVIEW have an uncertain Nalgonda spelling or a missing phone number.</p>
    ${activityIssue&&html`<p className="err" role="alert">Activity logging could not sync. Contact the administrator to check the Supabase activity-log setup.</p>`}
-   <p className="mut">Tester activity may be logged for ${ADMIN_EMAIL}: sign-ins, member changes, and Call/SMS/WhatsApp button clicks. Passwords and message contents are never logged. The dashboard shows 30 days; stored records remain in Supabase until deleted.</p>
+   <p className="mut">Tester activity may be logged for ${ADMIN_EMAIL}: sign-ins, member changes, and Call/SMS/WhatsApp button clicks. Call/SMS/WhatsApp clicks are also shown to the whole team so nobody calls the same person twice. Passwords and message contents are never logged. The dashboard shows 30 days; stored records remain in Supabase until deleted.</p>
    <div className="row"><button className="btn" onClick=${onLogout}>Log out</button></div></div>
    ${userEmail&&userEmail.toLowerCase()===ADMIN_EMAIL&&html`<button className="nudge rep" onClick=${onReports}><span className="ii"><${Icon} n="chart" s=${18}/></span><span><b>Reports & analytics</b><small>Daily report, team work, ward progress</small></span></button>`}
    <div className="card"><h3>Records per ward (${members.length} total)</h3><table><thead><tr><th></th><th>⚠️ Not reg.</th><th>✅ Reg.</th><th>Total</th></tr></thead><tbody>${WARDS.concat('mixed').map(w=>html`<tr key=${w}><td>${LBL(w)}</td><td>${cnt(w,'not_registered')}</td><td>${cnt(w,'registered')}</td><td>${cnt(w)}</td></tr>`)}</tbody></table></div></div>`;
@@ -297,6 +359,9 @@ function App(){
   const mergeRows=rows=>setRaw(l=>{const byId=new Map(rows.map(r=>[r.id,r]));const out=l.map(x=>byId.has(x.id)?byId.get(x.id):x);const seen=new Set(l.map(x=>x.id));return out.concat(rows.filter(r=>!seen.has(r.id)))});
   async function addMany(list,progress){for(let i=0;i<list.length;i+=500){const chunk=list.slice(i,i+500);const{data,error}=await sb.from('members').insert(chunk.map(toRow)).select();if(error)throw error;mergeRows(data.map(fromRow));await logActivity('member_add',chunk.length);if(progress)progress(Math.min(i+500,list.length))}}
   async function setStatusMany(ids,status){for(let i=0;i<ids.length;i+=200){const chunk=ids.slice(i,i+200);const{data,error}=await sb.from('members').update({status,updated_at:new Date().toISOString()}).in('id',chunk).select();if(error)throw error;mergeRows(data.map(fromRow));await logActivity('member_edit',chunk.length)}}
+  async function savePortion(m,tag){const{data,error}=await sb.from('members').update({family_tag:tag,updated_at:new Date().toISOString()}).eq('id',m.id).select().single();
+    if(error){setToast({text:'Could not save: '+(navigator.onLine?(/family_tag/.test(error.message)?'the family column is missing. Ask the administrator to run supabase/family-portion.sql.':error.message):'no internet connection.')});return}
+    mergeRows([fromRow(data)]);await logActivity('member_edit',1,{...actInfo(m),detail:'family'});setToast({text:m.name+': '+(tag?tag:'family found automatically')+'.'})}
   async function savePolling(m,v){const{data,error}=await sb.from('members').update({ps_no:v.psNo,ps_name:v.psName,serial_no:v.serial,updated_at:new Date().toISOString()}).eq('id',m.id).select().single();
     if(error){setToast({text:'Could not save polling details: '+(navigator.onLine?(/ps_no|ps_name|serial_no/.test(error.message)?'the polling columns are missing. Ask the administrator to run supabase/polling-station.sql.':error.message):'no internet connection.')});return false}
     mergeRows([fromRow(data)]);await logActivity('member_edit',1,{...actInfo(m),detail:'polling'});setToast({text:'Polling details saved for '+m.name+'.'});return true}
@@ -326,7 +391,19 @@ function App(){
     sb.from('app_settings').select('value').eq('key','register_message_'+uid).maybeSingle().then(({data,error})=>{if(!ok||error)return;const v=data&&data.value;
       if(v&&typeof v.text==='string'){setRegState({uid,text:v.text,draft:v.text,editing:!v.text});try{localStorage.setItem('mlc_regmsg_v1_'+uid,JSON.stringify(v))}catch(e){}}});
     return()=>{ok=false}},[uid]);
-  const[filt,setFilt]=useState('all');
+  const[filt,setFilt]=useState('all');const[ncOnly,setNcOnly]=useState(false);const[famView,setFamView]=useState(false);
+  /* Team-wide contacts (last 60 days) from tester_activity; needs supabase/team-contacts.sql for non-admin accounts */
+  const[teamC,setTeamC]=useState({});const me=session&&session.user&&session.user.email?session.user.email.toLowerCase():'';
+  useEffect(()=>{if(!uid)return;let ok=true;
+    async function load(){const since=new Date(Date.now()-60*DAY).toISOString();let all=[];
+      try{for(let f=0;f<60000;f+=1000){const{data,error}=await sb.from('tester_activity').select('user_email,action,member_id,created_at,detail').like('action','contact_%').not('member_id','is',null).gte('created_at',since).order('created_at',{ascending:false}).range(f,f+999);
+          if(error||!ok)return;all=all.concat(data||[]);if(!data||data.length<1000)break}}catch(e){return}
+      setTeamC(cur=>{const map={};all.forEach(e=>addTeam(map,e));Object.entries(cur).forEach(([k,l])=>l.forEach(c=>addTeam(map,{member_id:k,user_email:c.email,action:'contact_'+c.action,created_at:c.at,detail:c.family?'family':''})));return map})}
+    load();
+    const ch=sb.channel('mlc-team-contacts').on('postgres_changes',{event:'INSERT',schema:'public',table:'tester_activity'},pl=>{const e=pl.new;if(e&&String(e.action||'').startsWith('contact_')&&e.member_id!=null)setTeamC(cur=>addTeam({...cur},e))}).subscribe();
+    const vis=()=>{if(document.visibilityState==='visible')load()};document.addEventListener('visibilitychange',vis);
+    return()=>{ok=false;sb.removeChannel(ch);document.removeEventListener('visibilitychange',vis)}},[uid]);
+  const fam=useMemo(()=>buildFamilies(raw),[raw]);
   const todo=useMemo(()=>{const c={};raw.forEach(m=>{if(m.status==='not_registered')c[m.ward]=(c[m.ward]||0)+1});return c},[raw]);
   const ta=useRef(),ta2=useRef(),sr=useRef(),wsr=useRef();
   const wardCount=useMemo(()=>{const c={};raw.forEach(m=>{c[m.ward]=(c[m.ward]||0)+1});return c},[raw]);
@@ -416,8 +493,9 @@ function App(){
   const saved=msg.saved?msg.text:'';
   function insertInto(ref,text,set,k){const el=ref.current;const tag='{'+k+'}';if(!el){set(text+tag);return}const a=el.selectionStart,b=el.selectionEnd;set(text.slice(0,a)+tag+text.slice(b));setTimeout(()=>{el.focus();el.selectionStart=el.selectionEnd=a+tag.length},0)}
   const insert=k=>insertInto(ta,draft,setDraft,k);
-  function recordContact(action,m){if(!uid)return;const value={at:new Date().toISOString()};const localKey='mlc_contact_status_v1_'+uid;
-    logActivity('contact_'+action,1,actInfo(m));
+  function recordContact(action,m,opts={}){if(!uid)return;const value={at:new Date().toISOString()};const localKey='mlc_contact_status_v1_'+uid;
+    logActivity('contact_'+action,1,{...actInfo(m),...(opts.family?{detail:'family'}:{})});
+    setTeamC(cur=>addTeam({...cur},{member_id:m.id,user_email:me,action:'contact_'+action,created_at:value.at,detail:opts.family?'family':''}));
     setContactState(current=>{const statuses={...(current.uid===uid?current.statuses:{})};statuses[m.id]={...(statuses[m.id]||{}),[action]:value};
       try{localStorage.setItem(localKey,JSON.stringify(statuses))}catch(e){setToast({text:'Could not cache this contact status on your phone.'})}return{uid,statuses}});
     const key='contact_status_'+uid+'_'+m.id+'_'+action;const writes=contactWriteQueues.current;const previous=writes.get(key)||Promise.resolve();
@@ -442,6 +520,13 @@ function App(){
     window.open(url,'_blank','noopener');notify(m,'The photo could not be attached from here. WhatsApp opened with the text only. Attach the photo yourself in the chat.')}
   const onSms=(e,m)=>{recordContact('sms',m);notify(m,'Opening your SMS app with the text filled in.')};
   const onCall=m=>recordContact('call',m);
+  const markFamily=list=>{list.forEach(x=>recordContact('call',x,{family:true}));setToast({text:'Marked '+list.length+(list.length>1?' family members':' family member')+' as contacted.'})};
+  /* Everyone's contacts for a member, plus this phone's own ticks in case they have not synced yet */
+  const teamFor=m=>{const l=(teamC[m.id]||[]).slice();const own=contactStatuses[m.id];
+    if(own&&me)Object.entries(own).forEach(([a,v])=>{if(v&&v.at&&!l.some(c=>c.email===me&&c.action===a&&Math.abs(Date.parse(c.at)-Date.parse(v.at))<15000))l.push({email:me,action:a,at:v.at})});
+    return l.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))};
+  const familyOf=m=>{const g=fam.groups.get(fam.keyOf.get(m.id));return g?g.ms:[m]};
+  const otherFamsOf=m=>{const hk=houseKey(m);const k=fam.keyOf.get(m.id);return hk?(fam.houseGroups.get(hk)||[]).filter(g=>g.key!==k):[]};
   function pick(e){const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);setPhoto(c.toDataURL('image/jpeg',.85))};im.onerror=()=>setPhoto(r.result);im.src=r.result};r.readAsDataURL(f)}
   function mic(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){setToast({text:'Voice search is not supported on this device.'});return}const r=new R();r.lang='en-IN';r.onresult=e=>setQ(e.results[0][0].transcript);r.start()}
   async function save(m){const ex=members.some(x=>x.id===m.id);
@@ -449,17 +534,20 @@ function App(){
     if(error){setToast({text:'Could not save: '+(navigator.onLine?error.message:'no internet connection.')});return}
     const nm=fromRow(data);setRaw(l=>ex?l.map(x=>x.id===nm.id?nm:x):[nm,...l.filter(x=>x.id!==nm.id)]);await logActivity(ex?'member_edit':'member_add',1,actInfo(nm));setEdit(null);setToast({text:(ex?'Updated ':'Added ')+nm.name+' in '+LBL(nm.ward)+'.'});backToPrevious()}
   const common={msgFor,onWa,onSms,onCall,onOpen:open};
-  const card=(m,sw)=>html`<${MemberCard} key=${m.id} m=${m} showWard=${sw} contactStatus=${contactStatuses[m.id]} ...${common}/>`;
+  const card=(m,sw)=>{const tl=teamFor(m);return html`<${MemberCard} key=${m.id} m=${m} showWard=${sw} contactStatus=${statusOf(tl)} team=${tl} me=${me} ...${common}/>`};
 
   if(boot||session===undefined||cached===null)return noImg?html`<div className="splash"><img className="sp-photo" src=${ASSET_BASE+'icons/splash.png'} alt="" onError=${e=>{e.target.style.display='none'}}/><h1>MLC<br/>WARD-WISE LIST</h1><div className="dv"><i></i><b></b><i></i></div><p>Shri Kancharla Bhupal Reddy</p><small>Nalgonda</small><div className="spin" role="status" aria-label="Loading"></div><${Sky}/></div>`:html`<div className="splash-full"><img src=${ASSET_BASE+'icons/splash.png'} alt="MLC Ward-wise List" onError=${()=>setNoImg(true)}/></div>`;
   if(!session&&!(cached&&!navigator.onLine))return html`<${Login}/>`;
   const hits=q.trim()?searchList(members,q):[];
   const found=searchList(scr==='ward'?members.filter(m=>m.ward===ward):members,wq);
-  const list=filt==='all'?found:found.filter(m=>(m.status||'')===filt);
+  const list0=filt==='all'?found:found.filter(m=>(m.status||'')===filt);
+  const list=ncOnly?list0.filter(m=>!teamFor(m).length):list0;
+  const groups=[];if(famView&&(scr==='ward'||scr==='all')){const gi=new Map();list.forEach(m=>{const k=fam.keyOf.get(m.id)||('id:'+m.id);let g=gi.get(k);
+    if(!g){const fg=fam.groups.get(k);const hg=fg?fam.houseGroups.get(houseKey(m))||[]:[];g={k,members:[],tag:fg?fg.tag:'',of:hg.length,no:hg.findIndex(x=>x.key===k)+1};gi.set(k,g);groups.push(g)}g.members.push(m)})}
   listIds.current=scr==='home'?hits.slice(0,100).map(m=>m.id):(scr==='ward'||scr==='all')?list.map(m=>m.id):listIds.current;
   const sample0=SAMPLE0,pv=fill(draft,sample0),unk=unknown(draft);
   const isAdmin=!!(session&&session.user&&(session.user.email||'').toLowerCase()===ADMIN_EMAIL);
-  const nNot=Object.values(todo).reduce((a,b)=>a+b,0),nContacted=Object.keys(contactStatuses).length;
+  const nNot=Object.values(todo).reduce((a,b)=>a+b,0),nContacted=Math.max(Object.keys(teamC).length,Object.keys(contactStatuses).length);
   const idx=scr==='detail'&&cur?navIds.indexOf(cur.id):-1;
   const prevId=idx>0?navIds[idx-1]:null,nextId=idx>=0&&idx<navIds.length-1?navIds[idx+1]:null;
   stepRef.current={prevId,nextId};
@@ -468,17 +556,21 @@ function App(){
     <section className="hero"><p className="hi">Namaste 🙏</p><h1>Ward-wise outreach</h1>
      <div className="stats"><button className="stat" onClick=${()=>{setFilt('all');goTab('all')}}><b>${fmt(members.length)}</b><small>Members</small></button>
       <button className="stat warn" onClick=${()=>{setFilt('not_registered');goTab('all')}}><b>${fmt(nNot)}</b><small>Not registered</small></button>
-      <div className="stat"><b>${fmt(nContacted)}</b><small>Contacted by you</small></div></div></section>
+      <div className="stat"><b>${fmt(nContacted)}</b><small>Contacted by team</small></div></div></section>
     <${SearchBar} inputRef=${sr} value=${q} onChange=${setQ} ph="Search name, street, house, phone..." onMic=${mic}/>
     ${q.trim()?(hits.length?html`${hits.length>100&&html`<p className="count">Showing the first 100 of ${fmt(hits.length)} matches. Type more to narrow down.</p>`}<div className="results">${hits.slice(0,100).map(m=>html`<button key=${m.id} className="res" onClick=${()=>open(m)}><${Avatar} name=${m.name}/><span className="rt"><b>${m.name}</b><small>${[relText(m),m.street,m.phone].filter(Boolean).join(' · ')}</small></span><span className="rb"><${WardBadge} w=${m.ward}/><${StatusBadge} s=${m.status}/></span><span className="chev"><${Icon} n="fwd" s=${18}/></span></button>`)}</div>`:html`<div className="empty">No members found for “${q.trim()}”.</div>`)
      :html`${isAdmin&&html`<button className="nudge rep" onClick=${()=>goTab('reports')}><span className="ii"><${Icon} n="chart" s=${18}/></span><span><b>Today's report</b><small>Contacts, team work and ward progress</small></span><span className="chev"><${Icon} n="fwd" s=${18}/></span></button>`}${!saved&&!reg.text&&html`<button className="nudge" onClick=${()=>goTab('messages')}><span className="ii"><${Icon} n="msg" s=${18}/></span><span><b>Set up your messages</b><small>Write the common and "please register" messages before you start.</small></span></button>`}
       <div className="shead"><h3>Wards</h3>${nNot>0&&html`<small><span className="dotw"></span>Not registered</small>`}</div>
       <div className="grid">${WARDS.map(w=>html`<${WardTile} key=${w} w=${w} total=${wardCount[w]} todo=${todo[w]} onClick=${()=>go('ward',w)}/>`)}<${WardTile} w="mixed" total=${wardCount.mixed} todo=${todo.mixed} onClick=${()=>go('ward','mixed')}/></div>`}</div>`;
   else if(scr==='ward'||scr==='all')body=html`<div className="pad"><${SearchBar} inputRef=${wsr} value=${wq} onChange=${v=>{setWq(v);setLim(150)}} ph=${scr==='ward'?'Search in '+LBL(ward)+'...':'Search all members...'}/><${StatusTabs} list=${found} value=${filt} onChange=${v=>{setFilt(v);setLim(150)}}/>
-    <p className="count">${fmt(list.length)} ${filt==='all'?'members':(STATUS[filt]?STATUS[filt].label.toLowerCase():'with unknown status')}</p>
-    ${list.length?html`<div className="member-grid">${list.slice(0,lim).map(m=>card(m,scr==='all'))}</div>`:html`<div className="empty">${scr==='ward'&&!members.some(m=>m.ward===ward)?LBL(ward)+' has no records yet. Tap + to add the first member.':'No members found.'}</div>`}
-    ${list.length>lim&&html`<button className="btn more" onClick=${()=>setLim(lim+150)}>Show more (${fmt(list.length-lim)} left)</button>`}</div>`;
-  else if(scr==='detail'&&cur)body=html`<${Detail} m=${cur} ...${common} onStatus=${setStatus} onPolling=${savePolling} contactStatus=${contactStatuses[cur.id]} pos=${idx>=0&&navIds.length>1?[idx+1,navIds.length]:null} onPrev=${prevId?()=>stepMember(prevId,'prev'):null} onNext=${nextId?()=>stepMember(nextId,'next'):null}/>`;
+    <div className="ftools"><button className=${'chipt'+(ncOnly?' on':'')} aria-pressed=${ncOnly} onClick=${()=>{setNcOnly(!ncOnly);setLim(150)}}><${Icon} n="phone" s=${14} w=${2.4}/>Not contacted only</button>
+     <div className="seg2" role="group" aria-label="View"><button className=${famView?'':'on'} aria-pressed=${!famView} onClick=${()=>{setFamView(false);setLim(150)}}>People</button><button className=${famView?'on':''} aria-pressed=${famView} onClick=${()=>{setFamView(true);setLim(150)}}>Families</button></div></div>
+    <p className="count">${fmt(list.length)} ${filt==='all'?'members':(STATUS[filt]?STATUS[filt].label.toLowerCase():'with unknown status')}${ncOnly?' not contacted yet':''}${famView?' in '+fmt(groups.length)+' families':''}</p>
+    ${!list.length?html`<div className="empty">${scr==='ward'&&!members.some(m=>m.ward===ward)?LBL(ward)+' has no records yet. Tap + to add the first member.':ncOnly?'Everyone here has been contacted.':'No members found.'}</div>`
+     :famView?html`<div className="member-grid">${groups.slice(0,lim).map(g=>html`<${FamilyCard} key=${g.k} g=${g} teamFor=${teamFor} me=${me} onOpen=${open} onMarkFamily=${markFamily} onCall=${onCall}/>`)}</div>`
+     :html`<div className="member-grid">${list.slice(0,lim).map(m=>card(m,scr==='all'))}</div>`}
+    ${(famView?groups.length:list.length)>lim&&html`<button className="btn more" onClick=${()=>setLim(lim+150)}>Show more (${fmt((famView?groups.length:list.length)-lim)} left)</button>`}</div>`;
+  else if(scr==='detail'&&cur)body=html`<${Detail} m=${cur} ...${common} onStatus=${setStatus} onPolling=${savePolling} contactStatus=${statusOf(teamFor(cur))} team=${teamFor(cur)} me=${me} family=${familyOf(cur)} otherFams=${otherFamsOf(cur)} teamFor=${teamFor} onMarkFamily=${markFamily} onPortion=${savePortion} pos=${idx>=0&&navIds.length>1?[idx+1,navIds.length]:null} onPrev=${prevId?()=>stepMember(prevId,'prev'):null} onNext=${nextId?()=>stepMember(nextId,'next'):null}/>`;
   else if(scr==='detail')body=html`<div className="pad"><div className="empty">This member is no longer in the list.</div></div>`;
   else if(scr==='form')body=html`<${MemberForm} init=${edit||{ward:ward?ward:'',name:'',relType:'F',relName:'',house:'',street:'',phone:'',village:'Nalgonda',status:''}} members=${members} onSave=${save} onCancel=${backToPrevious}/>`;
   else if(scr==='messages')body=html`<div className="pad">
