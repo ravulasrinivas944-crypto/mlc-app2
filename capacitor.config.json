@@ -1,1 +1,9 @@
-{"appId":"com.mlc.wardlist","appName":"MLC Ward List","webDir":"www"}
+{
+  "appId": "com.mlc.wardlist",
+  "appName": "MLC Ward List",
+  "webDir": "www",
+  "server": {
+    "url": "https://ravulasrinivas944-crypto.github.io/mlc-app2/",
+    "errorPath": "offline.html"
+  }
+}
