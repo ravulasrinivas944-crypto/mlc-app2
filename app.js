@@ -51,31 +51,65 @@ const HM={ward:'ward',name:'name',reltype:'relType',relationtype:'relType',relna
 const csvOut=l=>['ward,name,relType,relName,house,street,phone,village,age,status'].concat(l.map(m=>[m.ward,m.name,m.relType,m.relName,m.house,m.street,m.phone,m.village,m.age||'',m.status||''].map(x=>'"'+String(x||'').replace(/"/g,'""')+'"').join(','))).join('\n');
 
 /* ============ COMPONENTS ============ */
-const Head=({title,onBack,onMenu,right,more,menuEl})=>html`<header>${onBack?html`<button onClick=${onBack} aria-label="Back">←</button>`:html`<button onClick=${onMenu} aria-label="Settings">☰</button>`}<span style=${{flex:1}}>${title}</span>${right}${more&&html`<button onClick=${more} aria-label="More">⋮</button>`}${menuEl}</header>`;
-const SearchBar=({value,onChange,ph,inputRef,onMic})=>html`<div className="sb"><span className="sbi">🔍</span><input ref=${inputRef} type="search" value=${value} onChange=${e=>onChange(e.target.value)} placeholder=${ph} aria-label=${ph}/>${onMic&&html`<button className="mic" onClick=${onMic} aria-label="Voice search">🎤</button>`}</div>`;
+/* Line icons (24x24, stroke) */
+const IC={back:'M15 18l-6-6 6-6',fwd:'M9 18l6-6-6-6',search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
+ mic:'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3',
+ home:'M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+ users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+ plus:'M12 5v14M5 12h14',msg:'M7.9 20A9 9 0 1 0 4 16.1L2 22z',
+ gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+ phone:'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.8.7a2 2 0 0 1 1.7 2z',
+ sms:'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6',
+ more:'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM12 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM12 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+ alert:'M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01',
+ image:'M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21',
+ x:'M18 6L6 18M6 6l12 12',pin:'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+ house:'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10',family:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+ cake:'M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8M4 16h16M2 21h20M12 11V7M12 4h.01',village:'M3 21h18M5 21V10l4-3 4 3v11M13 21V6l6 4v11',
+ edit:'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',trash:'M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'};
+const Icon=({n,s=22,w=2})=>html`<svg className="ico" width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth=${w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d=${IC[n]}/></svg>`;
+const AV_COLORS=['#7C3AED','#DB2777','#0E7490','#C2410C','#15803D','#4F46E5','#A21CAF','#0F766E','#B91C1C','#1D4ED8'];
+const initials=n=>(n||'?').trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
+const avColor=n=>{let h=0;for(const c of (n||''))h=(h*31+c.charCodeAt(0))|0;return AV_COLORS[Math.abs(h)%AV_COLORS.length]};
+const Avatar=({name,big})=>html`<span className=${'avt'+(big?' big':'')} style=${{background:avColor(name)}} aria-hidden="true">${initials(name)}</span>`;
+const fmt=n=>Number(n||0).toLocaleString('en-IN');
+const Head=({title,sub,onBack,right,more,menuEl})=>html`<header>${onBack?html`<button className="hb" onClick=${onBack} aria-label="Back"><${Icon} n="back"/></button>`:html`<span className="logo" aria-hidden="true">MLC</span>`}
+ <div className="ht"><b>${title}</b>${sub&&html`<small>${sub}</small>`}</div>${right}${more&&html`<button className="hb" onClick=${more} aria-label="More options"><${Icon} n="more"/></button>`}${menuEl}</header>`;
+const SearchBar=({value,onChange,ph,inputRef,onMic})=>html`<div className="sb"><span className="sbi"><${Icon} n="search" s=${19}/></span><input ref=${inputRef} type="search" value=${value} onChange=${e=>onChange(e.target.value)} placeholder=${ph} aria-label=${ph}/>
+ ${value?html`<button className="sbx" onClick=${()=>onChange('')} aria-label="Clear search"><${Icon} n="x" s=${18}/></button>`:onMic&&html`<button className="sbx" onClick=${onMic} aria-label="Voice search"><${Icon} n="mic" s=${19}/></button>`}</div>`;
 const WardBadge=({w})=>html`<span className=${'badge'+(w==='mixed'?' mx':'')}>${LBL(w)}</span>`;
-const WardTile=({w,onClick,todo})=>html`<button className=${'tile'+(w==='mixed'?' mix':'')} onClick=${onClick}>${w==='mixed'?html`<b>Mixed<br/>Data</b>`:html`<b>${w}</b><small>Ward</small>`}${todo>0&&html`<span className="todo" title=${todo+' not registered'}>⚠️ ${todo}</span>`}</button>`;
-const StatusBadge=({s})=>STATUS[s]?html`<span className=${'sbadge '+s}>${STATUS[s].icon} ${STATUS[s].label}</span>`:null;
+const WardTile=({w,onClick,todo,total})=>html`<button className=${'tile'+(w==='mixed'?' mix':'')} onClick=${onClick} aria-label=${LBL(w)+', '+(total||0)+' members'+(todo?', '+todo+' not registered':'')}>
+ ${w==='mixed'?html`<b className="tn sm">Mixed</b><small>Data</small>`:html`<b className="tn">${w}</b><small>Ward</small>`}<span className="tc">${fmt(total)}</span>${todo>0&&html`<span className="todo">${todo}</span>`}</button>`;
+const StatusBadge=({s})=>STATUS[s]?html`<span className=${'sbadge '+s}><i></i>${STATUS[s].label}</span>`:null;
 /* Filter tabs for a member list: All / Not registered / Registered / Unknown, with counts */
 function StatusTabs({list,value,onChange}){const n={all:list.length,not_registered:0,registered:0,'':0};list.forEach(m=>{n[m.status||'']++});
-  const tabs=[['all','All'],['not_registered','⚠️ Not registered'],['registered','✅ Registered'],['','Unknown']].filter(([k])=>k==='all'||n[k]>0||value===k);
+  const tabs=[['all','All'],['not_registered','Not registered'],['registered','Registered'],['','Unknown']].filter(([k])=>k==='all'||n[k]>0||value===k);
   if(tabs.length<2)return null;
-  return html`<div className="tabs" role="tablist">${tabs.map(([k,l])=>html`<button key=${k||'unknown'} role="tab" aria-selected=${value===k} className=${'tab '+(k||'unknown')+(value===k?' on':'')} onClick=${()=>onChange(k)}>${l} <b>${n[k]}</b></button>`)}</div>`}
+  return html`<div className="tabs" role="tablist">${tabs.map(([k,l])=>html`<button key=${k||'unknown'} role="tab" aria-selected=${value===k} className=${'tab '+(k||'unknown')+(value===k?' on':'')} onClick=${()=>onChange(k)}>${l}<b>${fmt(n[k])}</b></button>`)}</div>`}
 const CONTACT_LABELS={call:'Call',sms:'SMS',whatsapp:'WhatsApp'};
-const CONTACT_SHORT={call:'Call',sms:'SMS',whatsapp:'WA'};
-function ContactStatus({statuses}){return html`<span className="contact-statuses" aria-label="Contact status">${Object.entries(CONTACT_SHORT).map(([action,label])=>{const status=statuses&&statuses[action];return html`<span key=${action} className=${'contact-mark'+(status?' done':'')} title=${status?`${CONTACT_LABELS[action]} clicked ${new Date(status.at).toLocaleString()}`:`${CONTACT_LABELS[action]} not clicked`} aria-label=${status?`${CONTACT_LABELS[action]} clicked`:`${CONTACT_LABELS[action]} not clicked`}>${label}${status?' ✓':''}</span>`})}</span>`}
+const CONTACT_ICON={whatsapp:'msg',sms:'sms',call:'phone'};
+const CONTACT_ORDER=['whatsapp','sms','call'];
+function ContactStatus({statuses}){return html`<span className="cst">${CONTACT_ORDER.map(a=>{const st=statuses&&statuses[a];const t=st?`${CONTACT_LABELS[a]} done ${new Date(st.at).toLocaleString()}`:`${CONTACT_LABELS[a]} not done`;
+  return html`<span key=${a} className=${'cdot'+(st?' done':'')} title=${t} aria-label=${t} role="img"><${Icon} n=${CONTACT_ICON[a]} s=${12} w=${2.4}/></span>`})}</span>`}
 function Field({label,req,err,children}){return html`<label className="f"><span>${label}${req?' *':''}</span>${children}${err&&html`<em>${err}</em>`}</label>`}
-const rows=m=>[['Relation',relText(m)],['Address',m.house],['Street/Area',m.street],['Village/Town',m.village],['Age',m.age],['Phone',m.phone],['To check',m.review]].filter(r=>r[1]);
 function Acts({m,msgFor,onWa,onSms,onCall,big}){const has=validPhone(m.phone);const body=encodeURIComponent(fill(msgFor(m),m));const ask=m.status==='not_registered';
-  return html`<div className=${'acts'+(big?' big':'')}><a className=${'btn fill'+(ask?' ask':'')+(has?'':' off')} href=${has?`https://wa.me/${waNum(m.phone)}?text=${body}`:undefined} target="_blank" rel="noopener" onClick=${e=>has&&onWa(e,m)}>💬 ${ask?(big?'WhatsApp: ask to register':'Ask to register'):'WhatsApp'}</a>
-   <a className=${'btn'+(has?'':' off')} href=${has?`sms:${ten(m.phone)}?body=${body}`:undefined} onClick=${e=>has&&onSms(e,m)}>✉ SMS</a>
-   <a className=${'btn'+(has?'':' off')} href=${has?`tel:${ten(m.phone)}`:undefined} onClick=${()=>has&&onCall(m)}>📞 Call</a></div>`}
-const MemberCard=({m,showWard,onOpen,contactStatus,...p})=>html`<div className=${'mem'+(m.status?' st-'+m.status:'')}><h4 onClick=${()=>onOpen(m)}><span>${m.name}${m.status&&html`<br/><${StatusBadge} s=${m.status}/>`}</span><span className="mem-head-meta"><${ContactStatus} statuses=${contactStatus}/><span className="row" style=${{flex:'none'}}>${m.review&&html`<span className="badge sm">REVIEW</span>`}${showWard&&html`<${WardBadge} w=${m.ward}/>`}</span></span></h4>
-  <div className="kv" onClick=${()=>onOpen(m)}>${rows(m).map(([k,v])=>html`<${React.Fragment} key=${k}><span>${k}</span><span>: ${v}</span><//>`)}</div><${Acts} m=${m} ...${p}/></div>`;
-function Detail({m,onStatus,...p}){const ic={Relation:'👪',Address:'🏠','Street/Area':'📍','Village/Town':'🏘',Age:'🎂',Phone:'📞','To check':'⚠️'};
-  return html`<div className="pad"><div className="dcard"><div className="detail-status"><${ContactStatus} statuses=${p.contactStatus}/></div><div className="avatar">👤</div><h2>${m.name}</h2><div className="brow"><${WardBadge} w=${m.ward}/><${StatusBadge} s=${m.status}/></div>
-   <div className="stbtns" role="group" aria-label="Voter status"><span className="mut">Voter status:</span>${Object.entries(STATUS).map(([k,v])=>html`<button key=${k} className=${'btn '+k+'-btn'+(m.status===k?' on':'')} aria-pressed=${m.status===k} onClick=${()=>onStatus(m,m.status===k?'':k)}>${v.icon} ${v.label}</button>`)}</div>
-   <div className="drows">${rows(m).map(([k,v])=>html`<div key=${k} className="drow"><span>${ic[k]}</span><span className="dk">${k}</span><span>: ${v}</span></div>`)}</div></div><${Acts} big m=${m} ...${p}/></div>`}
+  return html`<div className=${'acts'+(big?' big':'')}><a className=${'act wa'+(ask?' ask':'')+(has?'':' off')} href=${has?`https://wa.me/${waNum(m.phone)}?text=${body}`:undefined} target="_blank" rel="noopener" onClick=${e=>has&&onWa(e,m)}><${Icon} n="msg" s=${18}/><span>${!has?'No phone number':ask?'Ask to register':'WhatsApp'}</span></a>
+   <a className=${'act ic'+(has?'':' off')} href=${has?`sms:${ten(m.phone)}?body=${body}`:undefined} onClick=${e=>has&&onSms(e,m)} aria-label="SMS"><${Icon} n="sms" s=${18}/>${big&&html`<span>SMS</span>`}</a>
+   <a className=${'act ic'+(has?'':' off')} href=${has?`tel:${ten(m.phone)}`:undefined} onClick=${()=>has&&onCall(m)} aria-label="Call"><${Icon} n="phone" s=${18}/>${big&&html`<span>Call</span>`}</a></div>`}
+const MemberCard=({m,showWard,onOpen,contactStatus,...p})=>html`<article className=${'mem'+(m.status?' st-'+m.status:'')}>
+  <div className="mh" role="button" tabIndex="0" onClick=${()=>onOpen(m)} onKeyDown=${e=>{if(e.key==='Enter')onOpen(m)}}><${Avatar} name=${m.name}/>
+   <div className="mi"><b>${m.name}</b>${(m.relName||m.house)&&html`<span className="ms"><span>${relText(m)}${m.relName&&m.house?' · ':''}<span className="nw">${m.house}</span></span></span>`}${m.street&&html`<span className="ms"><${Icon} n="pin" s=${12}/>${m.street}</span>`}
+    ${(m.status||showWard||m.review)&&html`<span className="mt"><${StatusBadge} s=${m.status}/>${showWard&&html`<${WardBadge} w=${m.ward}/>`}${m.review&&html`<span className="badge rv">Review</span>`}</span>`}</div>
+   <${ContactStatus} statuses=${contactStatus}/></div><${Acts} m=${m} ...${p}/></article>`;
+function Detail({m,onStatus,pos,onPrev,onNext,...p}){const cs=p.contactStatus||{};
+  const info=[['family','Relation',relText(m)],['house','House No.',m.house],['pin','Street / Area',m.street],['village','Village / Town',m.village],['cake','Age',m.age],['phone','Phone',m.phone],['alert','To check',m.review]].filter(r=>r[2]);
+  return html`<div className="pad detail">
+   ${pos&&html`<div className="pager"><button onClick=${onPrev} disabled=${!onPrev} aria-label="Previous member"><${Icon} n="back" s=${18}/></button><span>${fmt(pos[0])} of ${fmt(pos[1])}<small>Swipe left or right for the next member</small></span><button onClick=${onNext} disabled=${!onNext} aria-label="Next member"><${Icon} n="fwd" s=${18}/></button></div>`}
+   <div className="dhero"><${Avatar} big name=${m.name}/><h2>${m.name}</h2><div className="brow"><${WardBadge} w=${m.ward}/><${StatusBadge} s=${m.status}/>${m.review&&html`<span className="badge rv">Review</span>`}</div></div>
+   <div className="sec"><h4>Voter status</h4><div className="seg" role="group" aria-label="Voter status">${[['not_registered','Not registered'],['registered','Registered'],['','Unknown']].map(([k,l])=>html`<button key=${k||'u'} className=${'sg '+(k||'unknown')+((m.status||'')===k?' on':'')} aria-pressed=${(m.status||'')===k} onClick=${()=>{if((m.status||'')!==k)onStatus(m,k)}}>${l}</button>`)}</div></div>
+   <div className="sec"><h4>Details</h4><div className="ilist">${info.map(([i,k,v])=>html`<div key=${k} className="irow"><span className="ii"><${Icon} n=${i} s=${18}/></span><span><small>${k}</small><b>${v}</b></span></div>`)}</div></div>
+   <div className="sec"><h4>Your contact history</h4><div className="chist">${CONTACT_ORDER.map(a=>html`<div key=${a} className=${'ch1'+(cs[a]?' done':'')}><${Icon} n=${CONTACT_ICON[a]} s=${18}/><span>${CONTACT_LABELS[a]}</span><small>${cs[a]?new Date(cs[a].at).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'Not yet'}</small></div>`)}</div></div>
+   <div className="dbar"><${Acts} big m=${m} ...${p}/></div></div>`}
 const Sky=()=>html`<svg className="sky" viewBox="0 0 400 90" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#f7b6d2"><rect x="0" y="60" width="40" height="30"/><rect x="45" y="45" width="30" height="45"/><rect x="80" y="55" width="35" height="35"/><path d="M130 90V50a30 30 0 0 1 60 0v40z"/><rect x="140" y="20" width="6" height="30"/><rect x="174" y="20" width="6" height="30"/><rect x="200" y="50" width="35" height="40"/><rect x="240" y="35" width="28" height="55"/><rect x="272" y="58" width="40" height="32"/><path d="M320 90V60a22 22 0 0 1 44 0v30z"/><rect x="368" y="50" width="32" height="40"/></g></svg>`;
 
 function Login(){
@@ -210,10 +244,21 @@ function App(){
   const[filt,setFilt]=useState('all');
   const todo=useMemo(()=>{const c={};raw.forEach(m=>{if(m.status==='not_registered')c[m.ward]=(c[m.ward]||0)+1});return c},[raw]);
   const ta=useRef(),ta2=useRef(),sr=useRef(),wsr=useRef();
-  useEffect(()=>{const snapshot={mlcApp:true,screen:'home',ward:'',selected:null,backScreen:'home',editRecord:null};window.history.replaceState(snapshot,'');
-    const onPopState=e=>{const route=e.state;if(!route||!route.mlcApp)return;setScr(route.screen||'home');setWard(route.ward||'');setSel(route.selected||null);setBk(route.backScreen||'home');setEdit(route.editRecord||null);setMenu(false);setWq('');setLim(150);window.scrollTo(0,0)};
+  const wardCount=useMemo(()=>{const c={};raw.forEach(m=>{c[m.ward]=(c[m.ward]||0)+1});return c},[raw]);
+  /* Navigation: every screen is a history entry with a depth (Home = 0), so the phone's Back button, back gesture, browser Back and swipe all agree */
+  const[depth,setDepth]=useState(0);const depthRef=useRef(0);const[tab,setTab]=useState('home');const[anim,setAnim]=useState('');const[navIds,setNavIds]=useState([]);
+  const listIds=useRef([]),stepRef=useRef({}),pageRef=useRef(),pendingTab=useRef(null),pendingScroll=useRef(null),navRef=useRef(),backRef=useRef(),lastBack=useRef(0),sw=useRef(null);
+  useEffect(()=>{const snapshot={mlcApp:true,screen:'home',ward:'',selected:null,backScreen:'home',editRecord:null,depth:0,tab:'home'};window.history.replaceState(snapshot,'');
+    const onPopState=e=>{const route=e.state;if(!route||!route.mlcApp)return;setScr(route.screen||'home');setWard(route.ward||'');setSel(route.selected||null);setBk(route.backScreen||'home');setEdit(route.editRecord||null);setMenu(false);
+      setWq(route.wq||'');setLim(route.lim||150);setTab(route.tab||'home');depthRef.current=route.depth||0;setDepth(route.depth||0);setAnim(pendingTab.current?'fade':'back');pendingScroll.current=route.scrollY||0;
+      if(pendingTab.current&&!(route.depth>0)){const t=pendingTab.current;pendingTab.current=null;if(t!=='home')navRef.current(t,{ward:'',selected:null,editRecord:null},{tab:t,anim:'fade'})}};
     window.addEventListener('popstate',onPopState);return()=>window.removeEventListener('popstate',onPopState)},[]);
-  useEffect(()=>{const t=setTimeout(()=>setBoot(false),2200);return()=>clearTimeout(t)},[]);
+  useEffect(()=>{if(pendingScroll.current!=null){const y=pendingScroll.current;pendingScroll.current=null;window.scrollTo(0,y)}});
+  /* Android Back button and back gesture (needs @capacitor/app) */
+  useEffect(()=>{const A=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;if(!A||!A.addListener)return;let h=null,gone=false;
+    Promise.resolve(A.addListener('backButton',()=>backRef.current&&backRef.current())).then(x=>{if(gone){if(x&&x.remove)x.remove()}else h=x});
+    return()=>{gone=true;if(h&&h.remove)h.remove()}},[]);
+  useEffect(()=>{const t=setTimeout(()=>setBoot(false),1200);return()=>clearTimeout(t)},[]);
   useEffect(()=>{try{photo?localStorage.setItem('mlc_photo_v1',photo):localStorage.removeItem('mlc_photo_v1')}catch(e){}},[photo]);
   useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(null),9000);return()=>clearTimeout(t)}},[toast]);
   useEffect(()=>{idb.get('members').then(c=>{if(c&&c.length)setRaw(c);setCached(!!(c&&c.length))});sb.auth.getSession().then(({data})=>setSession(data.session||null)).catch(()=>setSession(null));
@@ -250,13 +295,38 @@ function App(){
         return{uid,statuses}})});
     return()=>{ok=false}},[uid]);
   useEffect(()=>{if(!raw.length)return;const t=setTimeout(()=>idb.set('members',raw),3000);return()=>clearTimeout(t)},[raw]);
-  const navigate=(screen,options={})=>{const next={mlcApp:true,screen,ward:options.ward!==undefined?options.ward:ward,
-      selected:options.selected!==undefined?options.selected:null,backScreen:options.backScreen||bk,editRecord:options.editRecord||null};
-    window.history.pushState(next,'');setScr(next.screen);setWard(next.ward);setSel(next.selected);setBk(next.backScreen);setEdit(next.editRecord);
-    setMenu(false);setWq('');setLim(150);window.scrollTo(0,0)};
+  const navigate=(screen,options={},how={})=>{const now=window.history.state||{};
+    if(!how.replace)window.history.replaceState({...now,scrollY:window.scrollY,lim,wq},'');
+    const d=how.replace?depthRef.current:depthRef.current+1,t=how.tab||tab;
+    const next={mlcApp:true,screen,ward:options.ward!==undefined?options.ward:ward,selected:options.selected!==undefined?options.selected:null,backScreen:options.backScreen||bk,editRecord:options.editRecord||null,depth:d,tab:t};
+    if(how.replace)window.history.replaceState(next,'');else window.history.pushState(next,'');
+    depthRef.current=d;setDepth(d);setTab(t);setAnim(how.anim||'fwd');setScr(next.screen);setWard(next.ward);setSel(next.selected);setBk(next.backScreen);setEdit(next.editRecord);
+    setMenu(false);setWq('');setLim(150);pendingScroll.current=null;window.scrollTo(0,0)};
+  navRef.current=navigate;
   const go=(s,w)=>navigate(s,{ward:w!==undefined?w:ward,selected:null,editRecord:null});
-  const backToPrevious=()=>{if(window.history.state&&window.history.state.mlcApp)window.history.back();else go('home')};
-  const open=m=>navigate('detail',{selected:m.id,backScreen:scr,editRecord:null});
+  /* Bottom tabs sit one step above Home, so Back from any tab returns to Home */
+  const goTab=t=>{setMenu(false);if(t===scr&&depthRef.current<=1){window.scrollTo({top:0,behavior:'smooth'});return}
+    if(depthRef.current===0){if(t!=='home')navigate(t,{ward:'',selected:null,editRecord:null},{tab:t,anim:'fade'});return}
+    pendingTab.current=t;window.history.go(-depthRef.current)};
+  const backToPrevious=()=>{if(depthRef.current>0)window.history.back();else if(scr!=='home')navigate('home',{ward:'',selected:null,editRecord:null},{replace:true,tab:'home',anim:'back'})};
+  const open=m=>{setNavIds(listIds.current.includes(m.id)?listIds.current.slice():[m.id]);navigate('detail',{selected:m.id,backScreen:scr,editRecord:null})};
+  const stepMember=(id,dir)=>navigate('detail',{selected:id,backScreen:bk,editRecord:null},{replace:true,anim:dir});
+  backRef.current=()=>{if(menu){setMenu(false);return}if(depthRef.current>0||scr!=='home'){backToPrevious();return}
+    const now=Date.now();if(now-lastBack.current<2000){const A=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;if(A&&A.exitApp)A.exitApp();return}
+    lastBack.current=now;setToast({text:'Press back again to exit'})};
+  /* Swipe: from the left edge = Back; on a member page, left/right = next/previous member */
+  function tStart(e){if(e.touches.length!==1){sw.current=null;return}const t=e.touches[0];sw.current={x:t.clientX,y:t.clientY,t:Date.now(),edge:t.clientX<30&&(depthRef.current>0||scr!=='home'),dx:0,lock:null}}
+  function tMove(e){const s=sw.current;if(!s)return;const t=e.touches[0];const dx=t.clientX-s.x,dy=t.clientY-s.y;
+    if(s.lock===null&&(Math.abs(dx)>12||Math.abs(dy)>12))s.lock=Math.abs(dx)>Math.abs(dy)*1.4?'x':'y';
+    if(s.lock!=='x')return;s.dx=dx;const el=pageRef.current;if(!el)return;
+    if(s.edge){if(dx>0){el.style.transition='none';el.style.transform=`translateX(${dx}px)`;el.style.opacity=String(1-Math.min(dx/700,.35))}}
+    else if(scr==='detail'){const ok=dx<0?stepRef.current.nextId:stepRef.current.prevId;el.style.transition='none';el.style.transform=`translateX(${dx*(ok?.5:.12)}px)`}}
+  function tEnd(){const s=sw.current;sw.current=null;const el=pageRef.current;if(!s||!el||s.lock!=='x')return;const dx=s.dx,fast=Math.abs(dx)/Math.max(1,Date.now()-s.t)>.5;
+    const reset=()=>{el.style.transition='transform .22s ease, opacity .22s';el.style.transform='';el.style.opacity=''};
+    if(s.edge){if(dx>110||(fast&&dx>50)){el.style.transition='transform .15s ease-out, opacity .15s';el.style.transform='translateX(60%)';el.style.opacity='0';setTimeout(backToPrevious,130)}else reset();return}
+    if(scr==='detail'&&(Math.abs(dx)>80||(fast&&Math.abs(dx)>45))){const id=dx<0?stepRef.current.nextId:stepRef.current.prevId;if(id){stepMember(id,dx<0?'next':'prev');return}}
+    reset()}
+  const pageKey=scr+'|'+ward+'|'+(sel||'');
   const cur=members.find(m=>m.id===sel);
   const saved=msg.saved?msg.text:'';
   function insertInto(ref,text,set,k){const el=ref.current;const tag='{'+k+'}';if(!el){set(text+tag);return}const a=el.selectionStart,b=el.selectionEnd;set(text.slice(0,a)+tag+text.slice(b));setTimeout(()=>{el.focus();el.selectionStart=el.selectionEnd=a+tag.length},0)}
@@ -292,7 +362,7 @@ function App(){
   async function save(m){const ex=members.some(x=>x.id===m.id);
     const{data,error}=await(ex?sb.from('members').update({...toRow(m),updated_at:new Date().toISOString()}).eq('id',m.id):sb.from('members').insert(toRow(m))).select().single();
     if(error){setToast({text:'Could not save: '+(navigator.onLine?error.message:'no internet connection.')});return}
-    const nm=fromRow(data);setRaw(l=>ex?l.map(x=>x.id===nm.id?nm:x):[nm,...l.filter(x=>x.id!==nm.id)]);await logActivity(ex?'member_edit':'member_add');setEdit(null);setToast({text:(ex?'Updated ':'Added ')+nm.name+' in '+LBL(nm.ward)+'.'});go('ward',nm.ward)}
+    const nm=fromRow(data);setRaw(l=>ex?l.map(x=>x.id===nm.id?nm:x):[nm,...l.filter(x=>x.id!==nm.id)]);await logActivity(ex?'member_edit':'member_add');setEdit(null);setToast({text:(ex?'Updated ':'Added ')+nm.name+' in '+LBL(nm.ward)+'.'});backToPrevious()}
   const common={msgFor,onWa,onSms,onCall,onOpen:open};
   const card=(m,sw)=>html`<${MemberCard} key=${m.id} m=${m} showWard=${sw} contactStatus=${contactStatuses[m.id]} ...${common}/>`;
 
@@ -301,44 +371,60 @@ function App(){
   const hits=q.trim()?members.filter(m=>hay(m).includes(q.trim().toLowerCase())):[];
   const found=scr==='ward'?members.filter(m=>m.ward===ward&&(!wq.trim()||hay(m).includes(wq.trim().toLowerCase()))):members.filter(m=>!wq.trim()||hay(m).includes(wq.trim().toLowerCase()));
   const list=filt==='all'?found:found.filter(m=>(m.status||'')===filt);
+  listIds.current=scr==='home'?hits.slice(0,100).map(m=>m.id):(scr==='ward'||scr==='all')?list.map(m=>m.id):listIds.current;
   const sample0=SAMPLE0,pv=fill(draft,sample0),unk=unknown(draft);
+  const nNot=Object.values(todo).reduce((a,b)=>a+b,0),nContacted=Object.keys(contactStatuses).length;
+  const idx=scr==='detail'&&cur?navIds.indexOf(cur.id):-1;
+  const prevId=idx>0?navIds[idx-1]:null,nextId=idx>=0&&idx<navIds.length-1?navIds[idx+1]:null;
+  stepRef.current={prevId,nextId};
   let body;
   if(scr==='home')body=html`<div className="pad">
-    <div className="card"><div className="ch"><span className="ci">💬</span><div><h3>Common Message</h3><p className="mut">Type a message to share with members. Use {name} for each member’s name. This message is saved separately for your account.</p></div></div>
+    <section className="hero"><p className="hi">Namaste 🙏</p><h1>Ward-wise outreach</h1>
+     <div className="stats"><button className="stat" onClick=${()=>{setFilt('all');goTab('all')}}><b>${fmt(members.length)}</b><small>Members</small></button>
+      <button className="stat warn" onClick=${()=>{setFilt('not_registered');goTab('all')}}><b>${fmt(nNot)}</b><small>Not registered</small></button>
+      <div className="stat"><b>${fmt(nContacted)}</b><small>Contacted by you</small></div></div></section>
+    <${SearchBar} inputRef=${sr} value=${q} onChange=${setQ} ph="Search name, street, house, phone..." onMic=${mic}/>
+    ${q.trim()?(hits.length?html`${hits.length>100&&html`<p className="count">Showing the first 100 of ${fmt(hits.length)} matches. Type more to narrow down.</p>`}<div className="results">${hits.slice(0,100).map(m=>html`<button key=${m.id} className="res" onClick=${()=>open(m)}><${Avatar} name=${m.name}/><span className="rt"><b>${m.name}</b><small>${[relText(m),m.street,m.phone].filter(Boolean).join(' · ')}</small></span><span className="rb"><${WardBadge} w=${m.ward}/><${StatusBadge} s=${m.status}/></span><span className="chev"><${Icon} n="fwd" s=${18}/></span></button>`)}</div>`:html`<div className="empty">No members found for “${q.trim()}”.</div>`)
+     :html`${!saved&&!reg.text&&html`<button className="nudge" onClick=${()=>goTab('messages')}><span className="ii"><${Icon} n="msg" s=${18}/></span><span><b>Set up your messages</b><small>Write the common and "please register" messages before you start.</small></span></button>`}
+      <div className="shead"><h3>Wards</h3>${nNot>0&&html`<small><span className="dotw"></span>Not registered</small>`}</div>
+      <div className="grid">${WARDS.map(w=>html`<${WardTile} key=${w} w=${w} total=${wardCount[w]} todo=${todo[w]} onClick=${()=>go('ward',w)}/>`)}<${WardTile} w="mixed" total=${wardCount.mixed} todo=${todo.mixed} onClick=${()=>go('ward','mixed')}/></div>`}</div>`;
+  else if(scr==='ward'||scr==='all')body=html`<div className="pad"><${SearchBar} inputRef=${wsr} value=${wq} onChange=${v=>{setWq(v);setLim(150)}} ph=${scr==='ward'?'Search in '+LBL(ward)+'...':'Search all members...'}/><${StatusTabs} list=${found} value=${filt} onChange=${v=>{setFilt(v);setLim(150)}}/>
+    <p className="count">${fmt(list.length)} ${filt==='all'?'members':(STATUS[filt]?STATUS[filt].label.toLowerCase():'with unknown status')}</p>
+    ${list.length?html`<div className="member-grid">${list.slice(0,lim).map(m=>card(m,scr==='all'))}</div>`:html`<div className="empty">${scr==='ward'&&!members.some(m=>m.ward===ward)?LBL(ward)+' has no records yet. Tap + to add the first member.':'No members found.'}</div>`}
+    ${list.length>lim&&html`<button className="btn more" onClick=${()=>setLim(lim+150)}>Show more (${fmt(list.length-lim)} left)</button>`}</div>`;
+  else if(scr==='detail'&&cur)body=html`<${Detail} m=${cur} ...${common} onStatus=${setStatus} contactStatus=${contactStatuses[cur.id]} pos=${idx>=0&&navIds.length>1?[idx+1,navIds.length]:null} onPrev=${prevId?()=>stepMember(prevId,'prev'):null} onNext=${nextId?()=>stepMember(nextId,'next'):null}/>`;
+  else if(scr==='detail')body=html`<div className="pad"><div className="empty">This member is no longer in the list.</div></div>`;
+  else if(scr==='form')body=html`<${MemberForm} init=${edit||{ward:ward?ward:'',name:'',relType:'F',relName:'',house:'',street:'',phone:'',village:'Nalgonda',status:''}} members=${members} onSave=${save} onCancel=${backToPrevious}/>`;
+  else if(scr==='messages')body=html`<div className="pad">
+    <div className="card"><div className="ch"><span className="ci"><${Icon} n="msg" s=${20}/></span><div><h3>Common message</h3><p className="mut">Sent to everyone who is not marked Not registered. Saved for your account.</p></div></div>
      ${editing?html`<textarea className="common-message-editor" ref=${ta} value=${draft} onChange=${e=>setDraft(e.target.value)} placeholder="Type your message here..."/>
       <div className="chips">${KEYS.map(k=>html`<button key=${k} className="chip" onClick=${()=>insert(k)}>{${k}}</button>`)}</div>
-      <div className="row"><button className="btn fill" onClick=${()=>{setMsg({text:draft,saved:true});setEditing(false)}}>Save</button><button className="btn" onClick=${()=>setDraft('')}>Clear</button></div>`
-     :html`<div className="prev">${msg.text||'No message saved.'}</div><div className="row" style=${{marginTop:8}}><button className="btn" onClick=${()=>{setDraft(msg.text);setEditing(true)}}>Edit</button><button className="btn" onClick=${()=>{setMsg({text:'',saved:false});setDraft('');setEditing(true)}}>Clear</button></div>`}
-     <p className="mut" style=${{marginTop:10,marginBottom:2}}>Preview for ${sample0.name}:</p><div className="prev">${(editing?pv:fill(msg.text,sample0))||'Nothing to preview yet.'}</div>
-     ${editing&&unk.length>0&&html`<p className="mut" style=${{color:'#d11'}}>Unknown placeholder${unk.length>1?'s':''}: ${unk.map(u=>'{'+u+'}').join(', ')}. They will be sent as typed.</p>`}</div>
-    <div className="card regmsg"><div className="ch"><span className="ci">⚠️</span><div><h3>"Please register" message</h3><p className="mut">Sent automatically when you tap WhatsApp or SMS for a member marked <b>Not registered</b>. Everyone else gets the Common Message above.</p></div></div>
+      <div className="row"><button className="btn fill" onClick=${()=>{setMsg({text:draft,saved:true});setEditing(false);setToast({text:'Common message saved.'})}}>Save</button><button className="btn" onClick=${()=>setDraft('')}>Clear</button></div>`
+     :html`<div className="row"><button className="btn" onClick=${()=>{setDraft(msg.text);setEditing(true)}}><${Icon} n="edit" s=${16}/>Edit</button><button className="btn danger" onClick=${()=>{setMsg({text:'',saved:false});setDraft('');setEditing(true)}}><${Icon} n="trash" s=${16}/>Clear</button></div>`}
+     <p className="plabel">Preview for ${sample0.name}</p><div className="prev">${(editing?pv:fill(msg.text,sample0))||'Nothing to preview yet.'}</div>
+     ${editing&&unk.length>0&&html`<p className="err">Unknown placeholder${unk.length>1?'s':''}: ${unk.map(u=>'{'+u+'}').join(', ')}. They will be sent as typed.</p>`}</div>
+    <div className="card regmsg"><div className="ch"><span className="ci"><${Icon} n="alert" s=${20}/></span><div><h3>"Please register" message</h3><p className="mut">Sent automatically to members marked <b>Not registered</b>.</p></div></div>
      ${reg.editing?html`<textarea ref=${ta2} value=${reg.draft} onChange=${e=>setReg({draft:e.target.value})} placeholder="e.g. Namaste {name} garu, your name is not in the new voter list. Please register before the last date..."/>
       <div className="chips">${KEYS.map(k=>html`<button key=${k} className="chip" onClick=${()=>insertInto(ta2,reg.draft,v=>setReg({draft:v}),k)}>{${k}}</button>`)}</div>
-      <div className="row"><button className="btn fill ask" onClick=${()=>saveReg(reg.draft.trim()?reg.draft:'')}>Save</button><button className="btn" onClick=${()=>setReg({draft:''})}>Clear</button></div>`
-     :html`<div className="prev">${reg.text}</div><div className="row" style=${{marginTop:8}}><button className="btn" onClick=${()=>setReg({draft:reg.text,editing:true})}>Edit</button><button className="btn" onClick=${()=>saveReg('')}>Clear</button></div>`}
-     <p className="mut" style=${{marginTop:10,marginBottom:2}}>Preview for ${sample0.name}:</p><div className="prev">${fill(reg.editing?reg.draft:reg.text,sample0)||'Nothing to preview yet.'}</div></div>
-    <div className="card"><div className="ch"><span className="ci">🖼</span><div><h3>WhatsApp Photo</h3><p className="mut">Optional attachment for WhatsApp</p></div></div>
+      <div className="row"><button className="btn fill ask" onClick=${()=>{saveReg(reg.draft.trim()?reg.draft:'');if(reg.draft.trim())setToast({text:'"Please register" message saved.'})}}>Save</button><button className="btn" onClick=${()=>setReg({draft:''})}>Clear</button></div>`
+     :html`<div className="row"><button className="btn" onClick=${()=>setReg({draft:reg.text,editing:true})}><${Icon} n="edit" s=${16}/>Edit</button><button className="btn danger" onClick=${()=>saveReg('')}><${Icon} n="trash" s=${16}/>Clear</button></div>`}
+     <p className="plabel">Preview for ${sample0.name}</p><div className="prev">${fill(reg.editing?reg.draft:reg.text,sample0)||'Nothing to preview yet.'}</div></div>
+    <div className="card"><div className="ch"><span className="ci"><${Icon} n="image" s=${20}/></span><div><h3>WhatsApp photo</h3><p className="mut">Optional. Attached when you send on WhatsApp.</p></div></div>
      <div className="row">${photo&&html`<img className="thumb" src=${photo} alt="Selected photo"/>`}
-     <label className="btn" style=${{cursor:'pointer'}}>🖼 ${photo?'Replace Photo':'Choose Photo'}<input type="file" accept="image/*" onChange=${pick} hidden/></label>${photo&&html`<button className="btn" onClick=${()=>setPhoto('')}>Remove</button>`}</div></div>
-    <${SearchBar} inputRef=${sr} value=${q} onChange=${setQ} ph="Search members across all wards..." onMic=${mic}/>
-    ${q.trim()?(hits.length?html`<div className="search-results">${hits.length>100&&html`<p className="mut">Showing the first 100 of ${hits.length} matches. Type more to narrow down.</p>`}${hits.slice(0,100).map(m=>html`<button key=${m.id} className="res" onClick=${()=>{setQ('');open(m)}}><span className="av">👤</span><span style=${{flex:1}}><b>${m.name}</b><br/><span className="mut">${[relText(m),m.street,m.phone].filter(Boolean).join(' | ')}</span></span><${WardBadge} w=${m.ward}/><span className="chev">›</span></button>`)}</div>`:html`<div className="empty">No members found.</div>`)
-     :html`<div className="grid">${WARDS.map(w=>html`<${WardTile} key=${w} w=${w} todo=${todo[w]} onClick=${()=>go('ward',w)}/>`)}<${WardTile} w="mixed" todo=${todo.mixed} onClick=${()=>go('ward','mixed')}/></div>
-      ${Object.keys(todo).length>0&&html`<p className="mut" style=${{marginTop:8}}>⚠️ = members in that ward who are not registered yet.</p>`}`}</div>`;
-  else if(scr==='ward'||scr==='all')body=html`<div className="pad"><${SearchBar} inputRef=${wsr} value=${wq} onChange=${setWq} ph=${scr==='ward'?'Search in '+LBL(ward)+'...':'Search all members...'}/><${StatusTabs} list=${found} value=${filt} onChange=${v=>{setFilt(v);setLim(150)}}/><p className="mut">${filt==='all'?'Total Members':(STATUS[filt]?STATUS[filt].label:'Unknown status')}: ${list.length}</p>
-    ${list.length?html`<div className="member-grid">${list.slice(0,lim).map(m=>card(m,scr==='all'))}</div>`:html`<div className="empty">${scr==='ward'&&!members.some(m=>m.ward===ward)?LBL(ward)+' has no records yet. Tap + to add the first member.':'No members found.'}</div>`}${list.length>lim&&html`<button className="btn" style=${{width:'100%'}} onClick=${()=>setLim(lim+150)}>Show more (${list.length-lim} left)</button>`}</div>`;
-  else if(scr==='detail'&&cur)body=html`<${Detail} m=${cur} ...${common} onStatus=${setStatus} contactStatus=${contactStatuses[cur.id]}/>`;
-  else if(scr==='form')body=html`<${MemberForm} init=${edit||{ward:ward?ward:'',name:'',relType:'F',relName:'',house:'',street:'',phone:'',village:'Nalgonda'}} members=${members} onSave=${save} onCancel=${backToPrevious}/>`;
+     <label className="btn" style=${{cursor:'pointer'}}><${Icon} n="image" s=${16}/>${photo?'Replace photo':'Choose photo'}<input type="file" accept="image/*" onChange=${pick} hidden/></label>${photo&&html`<button className="btn danger" onClick=${()=>setPhoto('')}>Remove</button>`}</div></div></div>`;
   else body=html`<${Settings} members=${members} addMany=${addMany} setStatusMany=${setStatusMany} onLogout=${logout} userEmail=${session&&session.user.email||''} activityIssue=${activityIssue}/>`;
-  const title=scr==='home'?'MLC Ward-wise List':scr==='ward'?LBL(ward):scr==='all'?'All Members':scr==='detail'?'Member Details':scr==='form'?(edit?'Edit Member':'Add Member'):'Settings';
-  const items=scr==='home'?[['Settings',()=>go('settings')],['All Members',()=>go('all')]]:scr==='ward'?[['Add member here',()=>navigate('form',{selected:null,editRecord:null})]]:scr==='detail'&&cur?[['Edit',()=>navigate('form',{selected:cur.id,editRecord:cur})],['Delete',()=>{if(confirm('Delete '+cur.name+'?')){remove(cur.id).then(ok=>{if(ok)backToPrevious()})}}]]:[];
-  const menuEl=menu&&items.length>0&&html`<div className="menu">${items.map(([l,f])=>html`<button key=${l} onClick=${()=>{setMenu(false);f()}}>${l}</button>`)}</div>`;
-  const back=scr==='home'?null:backToPrevious;
-  return html`<div className=${'app'+(scr==='home'?' home-app':'')}><${Head} title=${title} onBack=${back} onMenu=${()=>go('settings')} menuEl=${menuEl} more=${items.length?()=>setMenu(!menu):null} right=${scr==='ward'?html`<button onClick=${()=>wsr.current&&wsr.current.focus()} aria-label="Search">🔍</button>`:null}/>${sync&&html`<div className="sync">${sync}</div>`}${body}
+  const title=scr==='home'?'MLC Ward-wise List':scr==='ward'?LBL(ward):scr==='all'?'All Members':scr==='detail'?(cur?cur.name:'Member'):scr==='form'?(edit?'Edit Member':'Add Member'):scr==='messages'?'Messages':'Settings';
+  const sub=scr==='home'?'Nalgonda':scr==='ward'?fmt(found.length)+' members'+(todo[ward]?' · '+todo[ward]+' not registered':''):scr==='all'?fmt(members.length)+' members':scr==='detail'&&cur?LBL(cur.ward):'';
+  const items=scr==='ward'?[['plus','Add member here',()=>navigate('form',{selected:null,editRecord:null})]]:scr==='detail'&&cur?[['edit','Edit',()=>navigate('form',{selected:cur.id,editRecord:cur})],['trash','Delete',()=>{if(confirm('Delete '+cur.name+'?')){remove(cur.id).then(ok=>{if(ok)backToPrevious()})}},'danger']]:[];
+  const menuEl=menu&&items.length>0&&html`<div className="menu" role="menu">${items.map(([i,l,f,c])=>html`<button key=${l} role="menuitem" className=${c||''} onClick=${()=>{setMenu(false);f()}}><${Icon} n=${i} s=${18}/>${l}</button>`)}</div>`;
+  const back=depth>0||(scr!=='home')?backToPrevious:null;
+  const tabOn=t=>tab===t;
+  const NavBtn=(t,i,l)=>html`<button className=${tabOn(t)?'on':''} aria-current=${tabOn(t)?'page':undefined} onClick=${()=>goTab(t)}><span className="pill"><${Icon} n=${i} s=${21}/></span>${l}</button>`;
+  return html`<div className="app"><${Head} title=${title} sub=${sub} onBack=${back} menuEl=${menuEl} more=${items.length?()=>setMenu(!menu):null}/>${sync&&html`<div className="sync">${sync}</div>`}
+   <main key=${pageKey} ref=${pageRef} className=${'page '+anim} onTouchStart=${tStart} onTouchMove=${tMove} onTouchEnd=${tEnd} onTouchCancel=${tEnd}>${body}</main>
    ${toast&&html`<div className="toast" onClick=${()=>setToast(null)} role="status">${toast.to&&html`<b>Message for ${toast.to}:</b><br/>`}${toast.text}${toast.note&&html`<small>${toast.note}</small>`}</div>`}
-   <nav><button className=${scr==='home'?'on':''} onClick=${()=>go('home')}><span className="ic">🏠</span>Home</button>
-    <button onClick=${()=>{go('home');setTimeout(()=>sr.current&&sr.current.focus(),50)}}><span className="ic">🔍</span>Search</button>
-    <button className="plus" aria-label="Add new member" onClick=${()=>navigate('form',{selected:null,editRecord:null})}>+</button>
-    <button className=${scr==='all'?'on':''} onClick=${()=>go('all')}><span className="ic">👥</span>Members</button>
-    <button className=${scr==='settings'?'on':''} onClick=${()=>go('settings')}><span className="ic">⚙️</span>Settings</button></nav></div>`;
+   <nav>${NavBtn('home','home','Home')}${NavBtn('all','users','Members')}
+    <button className="plus" aria-label="Add new member" onClick=${()=>navigate('form',{selected:null,editRecord:null})}><${Icon} n="plus" s=${26} w=${2.4}/></button>
+    ${NavBtn('messages','msg','Messages')}${NavBtn('settings','gear','Settings')}</nav></div>`;
 }
 ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
