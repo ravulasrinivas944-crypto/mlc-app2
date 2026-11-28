@@ -46,7 +46,26 @@ const validPhone=p=>/^[6-9]\d{9}$/.test(ten(p));
 const waNum=p=>'91'+ten(p);
 const CO=new Intl.Collator('en',{sensitivity:'base',numeric:true});
 const cmp=(a,b)=>{const x=(a.street||'').trim(),y=(b.street||'').trim();if(!x!==!y)return x?-1:1;return CO.compare(x,y)||CO.compare((a.name||'').trim(),(b.name||'').trim())};
-const hay=m=>m._h||(m._h=[m.name,m.relType,RELS[m.relType],m.relName,m.house,m.street,m.phone,m.village,m.review?'review '+m.review:'',STATUS[m.status]?STATUS[m.status].label:'',LBL(m.ward)].join(' ').toLowerCase());
+/* ============ SEARCH ============
+   Every word you type must appear somewhere, in any order: "Srinivas Ravula" finds "Ravula Srinivas Reddy".
+   Spelling-tolerant for common Telugu name spellings: Sreenivas/Srinivas/Shrinivas, Reddy/Reddi, Lakshmi/Laxmi. */
+const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const SPELL=[[/ksh|ks/g,'x'],[/ee|ii|ie/g,'i'],[/oo|uu|ou/g,'u'],[/aa/g,'a'],[/([tdbkgpcsj])h/g,'$1'],[/w/g,'v'],[/z/g,'j'],[/q/g,'k'],[/ck/g,'k'],[/([a-z])\1+/g,'$1'],[/y\b/g,'i']];
+const sound=s=>SPELL.reduce((x,[r,v])=>x.replace(r,v),norm(s));
+const hay=m=>m._h||(m._h=(()=>{const name=norm(m.name),rest=norm([m.relType,RELS[m.relType],m.relName,m.house,m.street,m.phone,m.village,m.review?'review '+m.review:'',STATUS[m.status]?STATUS[m.status].label:'',LBL(m.ward),m.ward==='mixed'?'':'ward'+m.ward].join(' '));
+  const sName=sound(m.name),all=name+' '+rest;
+  return{name,sName,all:all+' '+name.replace(/ /g,''),sAll:sound(all)+' '+sName.replace(/ /g,'')}})());
+/* Returns null when nothing is typed, otherwise a function giving a score (lower = better) or -1 for no match */
+function searcher(q){const words=norm(q).split(' ').filter(Boolean);if(!words.length)return null;const sw=words.map(sound),full=words.join(' '),sfull=sw.join(' ');
+  /* House numbers like 7-1-155/A: match them exactly, not as separate digits */
+  const raw=String(q).toLowerCase().replace(/\s+/g,'');if(/\d/.test(raw)&&/[-\/]/.test(raw))return m=>(String(m.house||'').toLowerCase().replace(/\s+/g,'').includes(raw)?0:-1);
+  return m=>{const h=hay(m);for(let i=0;i<words.length;i++)if(!h.all.includes(words[i])&&!h.sAll.includes(sw[i]))return -1;
+    if(h.name===full||h.name.startsWith(full))return 0;
+    const inName=words.every((w,i)=>h.name.includes(w)||h.sName.includes(sw[i]));
+    if(inName)return h.sName.startsWith(sfull)?1:2;
+    return words.some((w,i)=>h.name.includes(w)||h.sName.includes(sw[i]))?3:4}}
+/* Matching members, best name matches first (keeps the usual order inside each group) */
+const searchList=(list,q)=>{const f=searcher(q);if(!f)return list;const out=[];list.forEach((m,i)=>{const s=f(m);if(s>=0)out.push([s,i,m])});out.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);return out.map(x=>x[2])};
 const sameMember=(x,m)=>x.id!==m.id&&x.ward===m.ward&&x.name.trim().toLowerCase()===m.name.trim().toLowerCase()&&((m.phone&&x.phone===m.phone)||(m.house&&(x.house||'').toLowerCase()===m.house.toLowerCase())||(!m.phone&&!m.house));
 const isDup=(list,m)=>list.some(x=>sameMember(x,m));
 /* Fast duplicate lookup for big imports: index by ward + name */
@@ -415,8 +434,8 @@ function App(){
 
   if(boot||session===undefined||cached===null)return noImg?html`<div className="splash"><img className="sp-photo" src=${ASSET_BASE+'icons/splash.png'} alt="" onError=${e=>{e.target.style.display='none'}}/><h1>MLC<br/>WARD-WISE LIST</h1><div className="dv"><i></i><b></b><i></i></div><p>Shri Kancharla Bhupal Reddy</p><small>Nalgonda</small><div className="spin" role="status" aria-label="Loading"></div><${Sky}/></div>`:html`<div className="splash-full"><img src=${ASSET_BASE+'icons/splash.png'} alt="MLC Ward-wise List" onError=${()=>setNoImg(true)}/></div>`;
   if(!session&&!(cached&&!navigator.onLine))return html`<${Login}/>`;
-  const hits=q.trim()?members.filter(m=>hay(m).includes(q.trim().toLowerCase())):[];
-  const found=scr==='ward'?members.filter(m=>m.ward===ward&&(!wq.trim()||hay(m).includes(wq.trim().toLowerCase()))):members.filter(m=>!wq.trim()||hay(m).includes(wq.trim().toLowerCase()));
+  const hits=q.trim()?searchList(members,q):[];
+  const found=searchList(scr==='ward'?members.filter(m=>m.ward===ward):members,wq);
   const list=filt==='all'?found:found.filter(m=>(m.status||'')===filt);
   listIds.current=scr==='home'?hits.slice(0,100).map(m=>m.id):(scr==='ward'||scr==='all')?list.map(m=>m.id):listIds.current;
   const sample0=SAMPLE0,pv=fill(draft,sample0),unk=unknown(draft);
