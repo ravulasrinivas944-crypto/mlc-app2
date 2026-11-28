@@ -1,7 +1,7 @@
 const {useState,useEffect,useRef,useMemo}=React; const html=htm.bind(React.createElement);
 const ASSET_BASE=window.MLC_ASSET_BASE||'';
 const ADMIN_EMAIL='ravulasrinivas994@gmail.com';
-const ACTIVITY_LABELS={sign_in:'Signed in',member_add:'Added member(s)',member_edit:'Edited member',member_delete:'Deleted member',contact_call:'Call clicked',contact_sms:'SMS clicked',contact_whatsapp:'WhatsApp clicked'};
+const ACTIVITY_LABELS={status_change:'Changed status',sign_in:'Signed in',member_add:'Added member(s)',member_edit:'Edited member',member_delete:'Deleted member',contact_call:'Call clicked',contact_sms:'SMS clicked',contact_whatsapp:'WhatsApp clicked'};
 
 /* ============ DATA MODEL: {id, ward:'1'..'48'|'mixed', name, relType, relName, house, street, phone, village, age?, sample?} ============ */
 const WARDS=Array.from({length:48},(_,i)=>String(i+1));
@@ -18,9 +18,14 @@ const toRow=m=>({ward:m.ward,name:m.name,rel_type:m.relType||'',rel_name:m.relNa
 const idb=(()=>{const open=()=>new Promise((res,rej)=>{const r=indexedDB.open('mlc',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
  return{get:async k=>{try{const d=await open();return await new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}},
   set:async(k,v)=>{try{const d=await open();await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}}})();
-async function writeActivity(user,action,count){if(!user||!user.id||!user.email)return{error:new Error('A signed-in user is required to record activity.')};
-  try{return await sb.from('tester_activity').insert({user_id:user.id,user_email:user.email.toLowerCase(),action,record_count:count||1})}
+/* extra = {member_id, ward, detail}; needs supabase/reports.sql. Falls back to the basic row if those columns are not there yet. */
+async function writeActivity(user,action,count,extra){if(!user||!user.id||!user.email)return{error:new Error('A signed-in user is required to record activity.')};
+  const base={user_id:user.id,user_email:user.email.toLowerCase(),action,record_count:count||1};
+  try{let r=await sb.from('tester_activity').insert(extra?{...base,...extra}:base);
+    if(r.error&&extra)r=await sb.from('tester_activity').insert({...base,action:action==='status_change'?'member_edit':action});
+    return r}
   catch(error){return{error}}}
+const actInfo=m=>{const n=Number(m&&m.id);return{member_id:Number.isSafeInteger(n)?n:null,ward:m&&m.ward||null}};
 async function fetchAll(){const c=await sb.from('members').select('id',{count:'exact',head:true});if(c.error)throw c.error;const n=c.count||0;
   const pages=await Promise.all(Array.from({length:Math.ceil(n/1000)},(_,i)=>sb.from('members').select('*').order('id').range(i*1000,i*1000+999)));
   return pages.flatMap(p=>{if(p.error)throw p.error;return p.data}).map(fromRow)}
@@ -66,7 +71,7 @@ const IC={back:'M15 18l-6-6 6-6',fwd:'M9 18l6-6-6-6',search:'M11 19a8 8 0 1 0 0-
  x:'M18 6L6 18M6 6l12 12',pin:'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
  house:'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10',family:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
  cake:'M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8M4 16h16M2 21h20M12 11V7M12 4h.01',village:'M3 21h18M5 21V10l4-3 4 3v11M13 21V6l6 4v11',
- edit:'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',trash:'M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'};
+ chart:'M3 3v18h18M7 16v-5M12 16V8M17 16v-9',edit:'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',trash:'M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'};
 const Icon=({n,s=22,w=2})=>html`<svg className="ico" width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth=${w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d=${IC[n]}/></svg>`;
 const AV_COLORS=['#7C3AED','#DB2777','#0E7490','#C2410C','#15803D','#4F46E5','#A21CAF','#0F766E','#B91C1C','#1D4ED8'];
 const initials=n=>(n||'?').trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
@@ -144,31 +149,73 @@ function MemberForm({init,members,onSave,onCancel}){
    <div className="row"><button className="btn" onClick=${onCancel}>Cancel</button><button className="btn fill" onClick=${submit}>Save Member</button></div></div>`;
 }
 
-function ActivityDashboard(){const[events,setEvents]=useState([]);const[error,setError]=useState('');const[busy,setBusy]=useState(false);
-  async function refresh(){setBusy(true);setError('');const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
-    try{const{data,error}=await sb.from('tester_activity').select('user_email,action,record_count,created_at').gte('created_at',since).order('created_at',{ascending:false}).limit(2000);
-      if(error){setError('Activity log is not ready or could not be loaded. Run supabase/activity-monitoring.sql in Supabase SQL Editor. '+error.message);setBusy(false);return}
-      setEvents(data||[])}catch(error){setError('Could not load tester activity. Check your internet connection and try again. '+(error instanceof Error?error.message:String(error)))}finally{setBusy(false)}}
-  useEffect(()=>{refresh()},[]);
-  const summaries={};events.forEach(event=>{const email=event.user_email;if(!summaries[email])summaries[email]={email,latest:event.created_at,signIns:0,adds:0,edits:0,deletes:0,calls:0,sms:0,whatsapp:0};
-    const summary=summaries[email];if(Date.parse(event.created_at)>Date.parse(summary.latest))summary.latest=event.created_at;
-    if(event.action==='sign_in')summary.signIns++;
-    else if(event.action==='member_add')summary.adds+=event.record_count||1;
-    else if(event.action==='member_edit')summary.edits+=event.record_count||1;
-    else if(event.action==='member_delete')summary.deletes+=event.record_count||1;
-    else if(event.action==='contact_call')summary.calls++;
-    else if(event.action==='contact_sms')summary.sms++;
-    else if(event.action==='contact_whatsapp')summary.whatsapp++});
-  const users=Object.values(summaries).sort((a,b)=>Date.parse(b.latest)-Date.parse(a.latest));
-  return html`<div className="card"><div className="row activity-heading"><div><h3>Tester activity</h3><p className="mut">Last 30 days · action counts only</p></div><button className="btn" disabled=${busy} onClick=${refresh}>${busy?'Loading...':'Refresh'}</button></div>
-    ${error&&html`<p className="err" role="alert">${error}</p>`}
-    ${!error&&!events.length&&!busy&&html`<p className="mut">No activity recorded yet. New sign-ins and actions will appear here after setup.</p>`}
-    ${users.length>0&&html`<div className="activity-table-wrap"><table className="activity-table"><thead><tr><th>Tester</th><th>Last activity</th><th>Sign-ins</th><th>Members added / edited / deleted</th><th>Call / SMS / WhatsApp clicks</th></tr></thead><tbody>${users.map(user=>html`<tr key=${user.email}><td>${user.email}</td><td>${new Date(user.latest).toLocaleString()}</td><td>${user.signIns}</td><td>${user.adds} / ${user.edits} / ${user.deletes}</td><td>${user.calls} / ${user.sms} / ${user.whatsapp}</td></tr>`)}</tbody></table></div>`}
-    ${events.length>0&&html`<details className="activity-recent"><summary>Recent actions (${events.length}${events.length===2000?' shown':''})</summary><div className="activity-table-wrap"><table className="activity-table"><thead><tr><th>Time</th><th>Tester</th><th>Action</th><th>Count</th></tr></thead><tbody>${events.slice(0,100).map((event,i)=>html`<tr key=${event.user_email+event.created_at+i}><td>${new Date(event.created_at).toLocaleString()}</td><td>${event.user_email}</td><td>${ACTIVITY_LABELS[event.action]||event.action}</td><td>${event.record_count||1}</td></tr>`)}</tbody></table></div></details>`}
-    <p className="mut">This audit records account email, timestamps, action type, and member counts only. It never records passwords, member names, or message text.</p>
+/* ============ ADMIN REPORTS ============ */
+const DAY=864e5;
+const startOfDay=t=>{const x=new Date(t);x.setHours(0,0,0,0);return x.getTime()};
+const PERIODS=[['today','Today'],['yesterday','Yesterday'],['7d','Last 7 days'],['30d','Last 30 days']];
+const periodRange=p=>{const t0=startOfDay(Date.now());return p==='today'?[t0,t0+DAY]:p==='yesterday'?[t0-DAY,t0]:p==='7d'?[t0-6*DAY,t0+DAY]:[t0-29*DAY,t0+DAY]};
+const shortName=e=>{const s=(e||'').split('@')[0].replace(/[._\d]+/g,' ').trim();return s?s.replace(/\b\w/g,c=>c.toUpperCase()):e};
+const isContact=e=>e.action&&e.action.startsWith('contact_');
+const dateText=t=>new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+function Reports({members}){
+  const[events,setEvents]=useState(null);const[err,setErr]=useState('');const[busy,setBusy]=useState(false);const[p,setP]=useState('today');const[wsort,setWsort]=useState('low');
+  async function load(){setBusy(true);setErr('');const since=new Date(startOfDay(Date.now())-29*DAY).toISOString();
+    try{let all=[];for(let from=0;from<30000;from+=1000){const{data,error}=await sb.from('tester_activity').select('*').gte('created_at',since).order('created_at',{ascending:false}).range(from,from+999);
+        if(error)throw error;all=all.concat(data||[]);if(!data||data.length<1000)break}setEvents(all)}
+    catch(e){setErr('Could not load the report: '+(navigator.onLine?(e&&e.message||String(e)):'no internet connection.'))}finally{setBusy(false)}}
+  useEffect(()=>{load()},[]);
+  if(!events)return html`<div className="pad">${err?html`<div className="card"><p className="err" role="alert">${err}</p><button className="btn fill" onClick=${load}>Try again</button></div>`:html`<div className="empty">Loading report...</div>`}</div>`;
+  const[a,b]=periodRange(p);const ev=events.filter(e=>{const t=Date.parse(e.created_at);return t>=a&&t<b});
+  const contacts=ev.filter(isContact);const cnt=k=>contacts.filter(e=>e.action==='contact_'+k).length;
+  const people=new Set(contacts.filter(e=>e.member_id!=null).map(e=>String(e.member_id)));
+  const regMarked=ev.filter(e=>e.action==='status_change'&&e.detail==='registered').length;
+  const added=ev.filter(e=>e.action==='member_add').reduce((s,e)=>s+(e.record_count||1),0);
+  const team={};ev.forEach(e=>{if(e.action==='sign_in'&&!team[e.user_email])return;const u=team[e.user_email]=team[e.user_email]||{email:e.user_email,whatsapp:0,sms:0,call:0,people:new Set(),adds:0,reg:0,last:e.created_at};
+    if(isContact(e)){u[e.action.slice(8)]++;if(e.member_id!=null)u.people.add(String(e.member_id))}
+    else if(e.action==='member_add')u.adds+=e.record_count||1;else if(e.action==='status_change'&&e.detail==='registered')u.reg++;
+    if(Date.parse(e.created_at)>Date.parse(u.last))u.last=e.created_at});
+  const rows=Object.values(team).map(u=>({...u,total:u.whatsapp+u.sms+u.call})).sort((x,y)=>y.total-x.total||y.adds-x.adds);
+  const active=new Set(ev.map(e=>e.user_email)).size;
+  /* Daily contacts, last 14 days */
+  const t0=startOfDay(Date.now());const days=Array.from({length:14},(_,i)=>t0-(13-i)*DAY);const dc={};
+  events.filter(isContact).forEach(e=>{const k=startOfDay(Date.parse(e.created_at));dc[k]=(dc[k]||0)+1});const mx=Math.max(1,...days.map(d=>dc[d]||0));
+  /* Not-registered follow-up by ward (everyone contacted in the last 30 days) */
+  const reached=new Set(events.filter(e=>isContact(e)&&e.member_id!=null).map(e=>String(e.member_id)));
+  const wp={};members.forEach(m=>{if(m.status!=='not_registered')return;const w=wp[m.ward]=wp[m.ward]||{ward:m.ward,total:0,reached:0};w.total++;if(reached.has(String(m.id)))w.reached++});
+  const wards=Object.values(wp).map(w=>({...w,pct:w.total?Math.round(w.reached*100/w.total):0})).sort((x,y)=>wsort==='low'?(x.pct-y.pct||y.total-x.total):(y.pct-x.pct||y.total-x.total));
+  const nrTotal=wards.reduce((s,w)=>s+w.total,0),nrReached=wards.reduce((s,w)=>s+w.reached,0),nrPct=nrTotal?Math.round(nrReached*100/nrTotal):0;
+  const hasIds=events.some(e=>e.member_id!=null);
+  const label=PERIODS.find(x=>x[0]===p)[1];
+  const when=p==='today'||p==='yesterday'?dateText(a):dateText(a)+' – '+dateText(b-1);
+  const summary=[`📊 *MLC Ward-wise List – ${label} report*`,`🗓 ${when}`,'',
+    `📞 Contacts: *${fmt(contacts.length)}* (WhatsApp ${fmt(cnt('whatsapp'))} · SMS ${fmt(cnt('sms'))} · Call ${fmt(cnt('call'))})`,
+    `👥 People reached: *${fmt(people.size)}*`,`✅ Marked registered: *${fmt(regMarked)}*`,`➕ Members added: *${fmt(added)}*`,`🧑‍🤝‍🧑 Active team members: *${active}*`,
+    `⚠️ Not registered followed up (30 days): *${fmt(nrReached)} of ${fmt(nrTotal)}* (${nrPct}%)`,
+    ...(rows.length?['','*Team*',...rows.slice(0,10).map((u,i)=>`${i+1}. ${shortName(u.email)} – ${fmt(u.total)} contacts, ${fmt(u.people.size)} people`)]:[]),
+    ...(wards.length?['','*Wards needing follow-up*',...wards.slice().sort((x,y)=>x.pct-y.pct||y.total-x.total).slice(0,5).map(w=>`• ${LBL(w.ward)}: ${w.pct}% (${fmt(w.reached)}/${fmt(w.total)})`)]:[])].join('\n');
+  async function share(){try{if(navigator.share){await navigator.share({text:summary});return}}catch(x){if(x&&x.name==='AbortError')return}
+    window.open('https://wa.me/?text='+encodeURIComponent(summary),'_blank','noopener')}
+  return html`<div className="pad reports">
+    <div className="tabs" role="tablist">${PERIODS.map(([k,l])=>html`<button key=${k} role="tab" aria-selected=${p===k} className=${'tab'+(p===k?' on':'')} onClick=${()=>setP(k)}>${l}</button>`)}</div>
+    <p className="count">${when} · <button className="linkbtn" disabled=${busy} onClick=${load}>${busy?'Refreshing...':'Refresh'}</button></p>
+    <div className="kpis">
+     <div className="kpi"><small>Contacts</small><b>${fmt(contacts.length)}</b><span>WA ${fmt(cnt('whatsapp'))} · SMS ${fmt(cnt('sms'))} · Call ${fmt(cnt('call'))}</span></div>
+     <div className="kpi"><small>People reached</small><b>${fmt(people.size)}</b><span>different members</span></div>
+     <div className="kpi ok"><small>Marked registered</small><b>${fmt(regMarked)}</b><span>status changed</span></div>
+     <div className="kpi"><small>Active team</small><b>${fmt(active)}</b><span>${fmt(added)} members added</span></div>
+    </div>
+    <button className="act wa sharebtn" onClick=${share}><${Icon} n="msg" s=${20}/><span>Share ${label.toLowerCase()} report on WhatsApp</span></button>
+    <div className="sec"><h4>Daily contacts · last 14 days</h4><div className="bars" role="img" aria-label="Daily contacts for the last 14 days">${days.map(d=>{const v=dc[d]||0;return html`<div key=${d} className=${'bar'+(d===t0?' today':'')}><em>${v||''}</em><i style=${{height:Math.max(3,Math.round(v*100/mx))+'%'}}></i><small>${new Date(d).getDate()}</small></div>`})}</div></div>
+    <div className="sec"><h4>Team · ${label.toLowerCase()}</h4>${rows.length?html`<div className="team">${rows.map((u,i)=>html`<div key=${u.email} className="trow"><span className="rank">${i+1}</span><${Avatar} name=${shortName(u.email)}/><span className="tt"><b>${shortName(u.email)}</b><small>WA ${u.whatsapp} · SMS ${u.sms} · Call ${u.call}${u.adds?' · +'+u.adds+' added':''}${u.reg?' · '+u.reg+' registered':''}</small><small>Last active ${new Date(u.last).toLocaleString([],{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</small></span><span className="tn"><b>${fmt(u.total)}</b><small>${fmt(u.people.size)} people</small></span></div>`)}</div>`:html`<p className="mut">No team activity in this period.</p>`}</div>
+    <div className="sec"><div className="sech"><h4>Not registered follow-up by ward</h4><button className="linkbtn" onClick=${()=>setWsort(wsort==='low'?'high':'low')}>${wsort==='low'?'Lowest first':'Highest first'}</button></div>
+     <div className="wtot"><b>${nrPct}%</b><span>${fmt(nrReached)} of ${fmt(nrTotal)} not-registered members contacted in the last 30 days</span></div>
+     <div className="wlist">${wards.map(w=>html`<div key=${w.ward} className="wrow"><span className="wl">${LBL(w.ward)}</span><span className="prog"><i style=${{width:w.pct+'%'}} className=${w.pct>=75?'hi':w.pct>=35?'mid':'lo'}></i></span><span className="wv">${w.pct}%<small>${fmt(w.reached)}/${fmt(w.total)}</small></span></div>`)}</div></div>
+    ${!hasIds&&html`<p className="mut">People reached and ward progress start counting from this update. Older activity was saved without member details.</p>`}
+    <details className="activity-recent"><summary>Recent actions (${fmt(ev.length)})</summary><div className="activity-table-wrap"><table className="activity-table"><thead><tr><th>Time</th><th>Team member</th><th>Action</th><th>Ward</th></tr></thead><tbody>${ev.slice(0,150).map((e,i)=>html`<tr key=${e.id||i}><td>${new Date(e.created_at).toLocaleString()}</td><td>${e.user_email}</td><td>${e.action==='status_change'?'Status → '+(STATUS[e.detail]?STATUS[e.detail].label:'Unknown'):(ACTIVITY_LABELS[e.action]||e.action)}</td><td>${e.ward?LBL(e.ward):''}</td></tr>`)}</tbody></table></div></details>
+    <p className="mut">Reports use account email, time, action, member and ward. Passwords and message text are never recorded.</p>
   </div>`}
 
-function Settings({members,addMany,setStatusMany,onLogout,userEmail,activityIssue}){
+function Settings({members,addMany,setStatusMany,onLogout,userEmail,activityIssue,onReports}){
   const[csv,setCsv]=useState('');const[out,setOut]=useState('');const[info,setInfo]=useState('');const[busy,setBusy]=useState(false);
   const cnt=(w,s)=>members.filter(m=>m.ward===w&&(s===undefined||m.status===s)).length;
   async function doImport(text){const rows=parseCSV(text);if(rows.length<2){setInfo('No rows found. The first row must be the column names.');return}
@@ -195,7 +242,7 @@ function Settings({members,addMany,setStatusMany,onLogout,userEmail,activityIssu
    ${activityIssue&&html`<p className="err" role="alert">Activity logging could not sync. Contact the administrator to check the Supabase activity-log setup.</p>`}
    <p className="mut">Tester activity may be logged for ${ADMIN_EMAIL}: sign-ins, member changes, and Call/SMS/WhatsApp button clicks. Passwords and message contents are never logged. The dashboard shows 30 days; stored records remain in Supabase until deleted.</p>
    <div className="row"><button className="btn" onClick=${onLogout}>Log out</button></div></div>
-   ${userEmail&&userEmail.toLowerCase()===ADMIN_EMAIL&&html`<${ActivityDashboard}/>`}
+   ${userEmail&&userEmail.toLowerCase()===ADMIN_EMAIL&&html`<button className="nudge rep" onClick=${onReports}><span className="ii"><${Icon} n="chart" s=${18}/></span><span><b>Reports & analytics</b><small>Daily report, team work, ward progress</small></span></button>`}
    <div className="card"><h3>Records per ward (${members.length} total)</h3><table><thead><tr><th></th><th>⚠️ Not reg.</th><th>✅ Reg.</th><th>Total</th></tr></thead><tbody>${WARDS.concat('mixed').map(w=>html`<tr key=${w}><td>${LBL(w)}</td><td>${cnt(w,'not_registered')}</td><td>${cnt(w,'registered')}</td><td>${cnt(w)}</td></tr>`)}</tbody></table></div></div>`;
 }
 
@@ -209,7 +256,7 @@ function App(){
   const[messageState,setMessageState]=useState({uid:null,msg:{text:'',saved:false},draft:'',editing:true});
   const[contactState,setContactState]=useState({uid:null,statuses:{}});
   const contactWriteQueues=useRef(new Map());
-  async function logActivity(action,count){if(!session||!session.user)return;const{error}=await writeActivity(session.user,action,count);
+  async function logActivity(action,count,extra){if(!session||!session.user)return;const{error}=await writeActivity(session.user,action,count,extra);
     if(error){console.error('Tester activity could not be recorded.',error);setActivityIssue(true)}else setActivityIssue(false)}
   /* Live updates may deliver the same rows first, so never add an id twice */
   const mergeRows=rows=>setRaw(l=>{const byId=new Map(rows.map(r=>[r.id,r]));const out=l.map(x=>byId.has(x.id)?byId.get(x.id):x);const seen=new Set(l.map(x=>x.id));return out.concat(rows.filter(r=>!seen.has(r.id)))});
@@ -217,7 +264,7 @@ function App(){
   async function setStatusMany(ids,status){for(let i=0;i<ids.length;i+=200){const chunk=ids.slice(i,i+200);const{data,error}=await sb.from('members').update({status,updated_at:new Date().toISOString()}).in('id',chunk).select();if(error)throw error;mergeRows(data.map(fromRow));await logActivity('member_edit',chunk.length)}}
   async function setStatus(m,status){const{data,error}=await sb.from('members').update({status,updated_at:new Date().toISOString()}).eq('id',m.id).select().single();
     if(error){setToast({text:'Could not change the voter status: '+(navigator.onLine?(/status/.test(error.message)?'the status column is missing. Ask the administrator to run supabase/voter-status.sql.':error.message):'no internet connection.')});return}
-    mergeRows([fromRow(data)]);await logActivity('member_edit');setToast({text:m.name+': '+(STATUS[status]?STATUS[status].label:'status cleared')+'.'})}
+    mergeRows([fromRow(data)]);await logActivity('status_change',1,{...actInfo(m),detail:status||'unknown'});setToast({text:m.name+': '+(STATUS[status]?STATUS[status].label:'status cleared')+'.'})}
   async function remove(id){const{error}=await sb.from('members').delete().eq('id',id);if(error){setToast({text:'Could not delete: '+(navigator.onLine?error.message:'no internet connection.')});return false}setRaw(l=>l.filter(x=>x.id!==id));await logActivity('member_delete');return true}
   async function logout(){await sb.auth.signOut();await idb.set('members',[]);setRaw([]);setCached(false);go('home')}
   const uid=session&&session.user.id;
@@ -261,7 +308,7 @@ function App(){
   useEffect(()=>{const t=setTimeout(()=>setBoot(false),1200);return()=>clearTimeout(t)},[]);
   useEffect(()=>{try{photo?localStorage.setItem('mlc_photo_v1',photo):localStorage.removeItem('mlc_photo_v1')}catch(e){}},[photo]);
   useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(null),9000);return()=>clearTimeout(t)}},[toast]);
-  useEffect(()=>{idb.get('members').then(c=>{if(c&&c.length)setRaw(c);setCached(!!(c&&c.length))});sb.auth.getSession().then(({data})=>setSession(data.session||null)).catch(()=>setSession(null));
+  useEffect(()=>{idb.get('members').then(c=>{if(c&&c.length)setRaw(cur=>cur.length?cur:c);setCached(!!(c&&c.length))});sb.auth.getSession().then(({data})=>setSession(data.session||null)).catch(()=>setSession(null));
     const{data:l}=sb.auth.onAuthStateChange((event,x)=>{setSession(x);if(event==='SIGNED_IN'&&x&&x.user)writeActivity(x.user,'sign_in').then(({error})=>{if(error){console.error('Tester sign-in could not be recorded.',error);setActivityIssue(true)}else setActivityIssue(false)})});return()=>l.subscription.unsubscribe()},[]);
   useEffect(()=>{if(!uid){setMsgL({text:'',saved:false});setDraft('');setEditing(true);return}let ok=true;setSync('Updating...');
     const messageKey='mlc_msg_v2_'+uid;
@@ -332,7 +379,7 @@ function App(){
   function insertInto(ref,text,set,k){const el=ref.current;const tag='{'+k+'}';if(!el){set(text+tag);return}const a=el.selectionStart,b=el.selectionEnd;set(text.slice(0,a)+tag+text.slice(b));setTimeout(()=>{el.focus();el.selectionStart=el.selectionEnd=a+tag.length},0)}
   const insert=k=>insertInto(ta,draft,setDraft,k);
   function recordContact(action,m){if(!uid)return;const value={at:new Date().toISOString()};const localKey='mlc_contact_status_v1_'+uid;
-    logActivity('contact_'+action);
+    logActivity('contact_'+action,1,actInfo(m));
     setContactState(current=>{const statuses={...(current.uid===uid?current.statuses:{})};statuses[m.id]={...(statuses[m.id]||{}),[action]:value};
       try{localStorage.setItem(localKey,JSON.stringify(statuses))}catch(e){setToast({text:'Could not cache this contact status on your phone.'})}return{uid,statuses}});
     const key='contact_status_'+uid+'_'+m.id+'_'+action;const writes=contactWriteQueues.current;const previous=writes.get(key)||Promise.resolve();
@@ -362,7 +409,7 @@ function App(){
   async function save(m){const ex=members.some(x=>x.id===m.id);
     const{data,error}=await(ex?sb.from('members').update({...toRow(m),updated_at:new Date().toISOString()}).eq('id',m.id):sb.from('members').insert(toRow(m))).select().single();
     if(error){setToast({text:'Could not save: '+(navigator.onLine?error.message:'no internet connection.')});return}
-    const nm=fromRow(data);setRaw(l=>ex?l.map(x=>x.id===nm.id?nm:x):[nm,...l.filter(x=>x.id!==nm.id)]);await logActivity(ex?'member_edit':'member_add');setEdit(null);setToast({text:(ex?'Updated ':'Added ')+nm.name+' in '+LBL(nm.ward)+'.'});backToPrevious()}
+    const nm=fromRow(data);setRaw(l=>ex?l.map(x=>x.id===nm.id?nm:x):[nm,...l.filter(x=>x.id!==nm.id)]);await logActivity(ex?'member_edit':'member_add',1,actInfo(nm));setEdit(null);setToast({text:(ex?'Updated ':'Added ')+nm.name+' in '+LBL(nm.ward)+'.'});backToPrevious()}
   const common={msgFor,onWa,onSms,onCall,onOpen:open};
   const card=(m,sw)=>html`<${MemberCard} key=${m.id} m=${m} showWard=${sw} contactStatus=${contactStatuses[m.id]} ...${common}/>`;
 
@@ -373,6 +420,7 @@ function App(){
   const list=filt==='all'?found:found.filter(m=>(m.status||'')===filt);
   listIds.current=scr==='home'?hits.slice(0,100).map(m=>m.id):(scr==='ward'||scr==='all')?list.map(m=>m.id):listIds.current;
   const sample0=SAMPLE0,pv=fill(draft,sample0),unk=unknown(draft);
+  const isAdmin=!!(session&&session.user&&(session.user.email||'').toLowerCase()===ADMIN_EMAIL);
   const nNot=Object.values(todo).reduce((a,b)=>a+b,0),nContacted=Object.keys(contactStatuses).length;
   const idx=scr==='detail'&&cur?navIds.indexOf(cur.id):-1;
   const prevId=idx>0?navIds[idx-1]:null,nextId=idx>=0&&idx<navIds.length-1?navIds[idx+1]:null;
@@ -385,7 +433,7 @@ function App(){
       <div className="stat"><b>${fmt(nContacted)}</b><small>Contacted by you</small></div></div></section>
     <${SearchBar} inputRef=${sr} value=${q} onChange=${setQ} ph="Search name, street, house, phone..." onMic=${mic}/>
     ${q.trim()?(hits.length?html`${hits.length>100&&html`<p className="count">Showing the first 100 of ${fmt(hits.length)} matches. Type more to narrow down.</p>`}<div className="results">${hits.slice(0,100).map(m=>html`<button key=${m.id} className="res" onClick=${()=>open(m)}><${Avatar} name=${m.name}/><span className="rt"><b>${m.name}</b><small>${[relText(m),m.street,m.phone].filter(Boolean).join(' · ')}</small></span><span className="rb"><${WardBadge} w=${m.ward}/><${StatusBadge} s=${m.status}/></span><span className="chev"><${Icon} n="fwd" s=${18}/></span></button>`)}</div>`:html`<div className="empty">No members found for “${q.trim()}”.</div>`)
-     :html`${!saved&&!reg.text&&html`<button className="nudge" onClick=${()=>goTab('messages')}><span className="ii"><${Icon} n="msg" s=${18}/></span><span><b>Set up your messages</b><small>Write the common and "please register" messages before you start.</small></span></button>`}
+     :html`${isAdmin&&html`<button className="nudge rep" onClick=${()=>goTab('reports')}><span className="ii"><${Icon} n="chart" s=${18}/></span><span><b>Today's report</b><small>Contacts, team work and ward progress</small></span><span className="chev"><${Icon} n="fwd" s=${18}/></span></button>`}${!saved&&!reg.text&&html`<button className="nudge" onClick=${()=>goTab('messages')}><span className="ii"><${Icon} n="msg" s=${18}/></span><span><b>Set up your messages</b><small>Write the common and "please register" messages before you start.</small></span></button>`}
       <div className="shead"><h3>Wards</h3>${nNot>0&&html`<small><span className="dotw"></span>Not registered</small>`}</div>
       <div className="grid">${WARDS.map(w=>html`<${WardTile} key=${w} w=${w} total=${wardCount[w]} todo=${todo[w]} onClick=${()=>go('ward',w)}/>`)}<${WardTile} w="mixed" total=${wardCount.mixed} todo=${todo.mixed} onClick=${()=>go('ward','mixed')}/></div>`}</div>`;
   else if(scr==='ward'||scr==='all')body=html`<div className="pad"><${SearchBar} inputRef=${wsr} value=${wq} onChange=${v=>{setWq(v);setLim(150)}} ph=${scr==='ward'?'Search in '+LBL(ward)+'...':'Search all members...'}/><${StatusTabs} list=${found} value=${filt} onChange=${v=>{setFilt(v);setLim(150)}}/>
@@ -412,8 +460,9 @@ function App(){
     <div className="card"><div className="ch"><span className="ci"><${Icon} n="image" s=${20}/></span><div><h3>WhatsApp photo</h3><p className="mut">Optional. Attached when you send on WhatsApp.</p></div></div>
      <div className="row">${photo&&html`<img className="thumb" src=${photo} alt="Selected photo"/>`}
      <label className="btn" style=${{cursor:'pointer'}}><${Icon} n="image" s=${16}/>${photo?'Replace photo':'Choose photo'}<input type="file" accept="image/*" onChange=${pick} hidden/></label>${photo&&html`<button className="btn danger" onClick=${()=>setPhoto('')}>Remove</button>`}</div></div></div>`;
-  else body=html`<${Settings} members=${members} addMany=${addMany} setStatusMany=${setStatusMany} onLogout=${logout} userEmail=${session&&session.user.email||''} activityIssue=${activityIssue}/>`;
-  const title=scr==='home'?'MLC Ward-wise List':scr==='ward'?LBL(ward):scr==='all'?'All Members':scr==='detail'?(cur?cur.name:'Member'):scr==='form'?(edit?'Edit Member':'Add Member'):scr==='messages'?'Messages':'Settings';
+  else if(scr==='reports'&&isAdmin)body=html`<${Reports} members=${members}/>`;
+  else body=html`<${Settings} members=${members} addMany=${addMany} setStatusMany=${setStatusMany} onLogout=${logout} userEmail=${session&&session.user.email||''} activityIssue=${activityIssue} onReports=${()=>goTab('reports')}/>`;
+  const title=scr==='home'?'MLC Ward-wise List':scr==='ward'?LBL(ward):scr==='all'?'All Members':scr==='detail'?(cur?cur.name:'Member'):scr==='form'?(edit?'Edit Member':'Add Member'):scr==='messages'?'Messages':scr==='reports'&&isAdmin?'Reports':'Settings';
   const sub=scr==='home'?'Nalgonda':scr==='ward'?fmt(found.length)+' members'+(todo[ward]?' · '+todo[ward]+' not registered':''):scr==='all'?fmt(members.length)+' members':scr==='detail'&&cur?LBL(cur.ward):'';
   const items=scr==='ward'?[['plus','Add member here',()=>navigate('form',{selected:null,editRecord:null})]]:scr==='detail'&&cur?[['edit','Edit',()=>navigate('form',{selected:cur.id,editRecord:cur})],['trash','Delete',()=>{if(confirm('Delete '+cur.name+'?')){remove(cur.id).then(ok=>{if(ok)backToPrevious()})}},'danger']]:[];
   const menuEl=menu&&items.length>0&&html`<div className="menu" role="menu">${items.map(([i,l,f,c])=>html`<button key=${l} role="menuitem" className=${c||''} onClick=${()=>{setMenu(false);f()}}><${Icon} n=${i} s=${18}/>${l}</button>`)}</div>`;
