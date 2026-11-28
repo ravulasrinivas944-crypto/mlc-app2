@@ -9,8 +9,12 @@ const LBL=w=>w==='mixed'?'Mixed Data':'Ward '+w;
 const RELS={F:'Father',H:'Husband',M:'Mother',W:'Wife',O:'Other'};
 /* Records: [ward, name, relType, relName, house, street, phone, village, age, reviewNote]. Ward 'mixed' = Mixed Data. Edit this list to update data. */
 const sb=supabase.createClient(SUPA_URL,SUPA_KEY);
-const fromRow=r=>({id:r.id,ward:r.ward,name:r.name,relType:r.rel_type||'',relName:r.rel_name||'',house:r.house||'',street:r.street||'',phone:r.phone||'',village:r.village||'',age:r.age||'',review:r.review||''});
-const toRow=m=>({ward:m.ward,name:m.name,rel_type:m.relType||'',rel_name:m.relName||'',house:m.house||'',street:m.street||'',phone:m.phone||'',village:m.village||'',age:m.age||'',review:m.review||''});
+/* Voter status: 'registered' | 'not_registered' | '' (unknown). Needs supabase/voter-status.sql. */
+const STATUS={not_registered:{label:'Not registered',icon:'⚠️'},registered:{label:'Registered',icon:'✅'}};
+const normStatus=s=>{s=String(s||'').toLowerCase().replace(/[^a-z]/g,'');return /^(not|un|non)/.test(s)?'not_registered':/regist/.test(s)?'registered':''};
+const fromRow=r=>({id:r.id,ward:r.ward,name:r.name,relType:r.rel_type||'',relName:r.rel_name||'',house:r.house||'',street:r.street||'',phone:r.phone||'',village:r.village||'',age:r.age||'',review:r.review||'',status:r.status||'',statusCol:'status' in r});
+/* status is only sent once the column exists (or a status is being set), so saving still works before the SQL is run */
+const toRow=m=>({ward:m.ward,name:m.name,rel_type:m.relType||'',rel_name:m.relName||'',house:m.house||'',street:m.street||'',phone:m.phone||'',village:m.village||'',age:m.age||'',review:m.review||'',...((m.status||m.statusCol)?{status:m.status||''}:{})});
 const idb=(()=>{const open=()=>new Promise((res,rej)=>{const r=indexedDB.open('mlc',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
  return{get:async k=>{try{const d=await open();return await new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}},
   set:async(k,v)=>{try{const d=await open();await new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}}})();
@@ -37,30 +41,40 @@ const validPhone=p=>/^[6-9]\d{9}$/.test(ten(p));
 const waNum=p=>'91'+ten(p);
 const CO=new Intl.Collator('en',{sensitivity:'base',numeric:true});
 const cmp=(a,b)=>{const x=(a.street||'').trim(),y=(b.street||'').trim();if(!x!==!y)return x?-1:1;return CO.compare(x,y)||CO.compare((a.name||'').trim(),(b.name||'').trim())};
-const hay=m=>m._h||(m._h=[m.name,m.relType,RELS[m.relType],m.relName,m.house,m.street,m.phone,m.village,m.review?'review '+m.review:'',LBL(m.ward)].join(' ').toLowerCase());
-const isDup=(list,m)=>list.some(x=>x.id!==m.id&&x.ward===m.ward&&x.name.trim().toLowerCase()===m.name.trim().toLowerCase()&&((m.phone&&x.phone===m.phone)||(m.house&&(x.house||'').toLowerCase()===m.house.toLowerCase())||(!m.phone&&!m.house)));
+const hay=m=>m._h||(m._h=[m.name,m.relType,RELS[m.relType],m.relName,m.house,m.street,m.phone,m.village,m.review?'review '+m.review:'',STATUS[m.status]?STATUS[m.status].label:'',LBL(m.ward)].join(' ').toLowerCase());
+const sameMember=(x,m)=>x.id!==m.id&&x.ward===m.ward&&x.name.trim().toLowerCase()===m.name.trim().toLowerCase()&&((m.phone&&x.phone===m.phone)||(m.house&&(x.house||'').toLowerCase()===m.house.toLowerCase())||(!m.phone&&!m.house));
+const isDup=(list,m)=>list.some(x=>sameMember(x,m));
+/* Fast duplicate lookup for big imports: index by ward + name */
+const dupIndex=list=>{const ix=new Map();const k=m=>m.ward+'|'+m.name.trim().toLowerCase();const add=m=>{const key=k(m);if(!ix.has(key))ix.set(key,[]);ix.get(key).push(m)};list.forEach(add);return{add,find:m=>(ix.get(k(m))||[]).find(x=>sameMember(x,m))}};
 function parseCSV(t){const rows=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==','){r.push(c);c=''}else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;r.push(c);rows.push(r);r=[];c=''}else c+=ch}if(c||r.length){r.push(c);rows.push(r)}return rows.filter(x=>x.some(y=>y.trim()))}
-const HM={ward:'ward',name:'name',reltype:'relType',relationtype:'relType',relname:'relName',relationname:'relName',houseno:'house',house:'house',housenumber:'house',address:'house',street:'street',streetarea:'street',area:'street',phone:'phone',mobile:'phone',phonenumber:'phone',village:'village',villagetown:'village',town:'village',age:'age'};
-const csvOut=l=>['ward,name,relType,relName,house,street,phone,village,age'].concat(l.map(m=>[m.ward,m.name,m.relType,m.relName,m.house,m.street,m.phone,m.village,m.age||''].map(x=>'"'+String(x||'').replace(/"/g,'""')+'"').join(','))).join('\n');
+const HM={ward:'ward',name:'name',reltype:'relType',relationtype:'relType',relname:'relName',relationname:'relName',houseno:'house',house:'house',housenumber:'house',address:'house',street:'street',streetarea:'street',area:'street',phone:'phone',mobile:'phone',phonenumber:'phone',village:'village',villagetown:'village',town:'village',age:'age',status:'status',voterstatus:'status',registration:'status',registered:'status'};
+const csvOut=l=>['ward,name,relType,relName,house,street,phone,village,age,status'].concat(l.map(m=>[m.ward,m.name,m.relType,m.relName,m.house,m.street,m.phone,m.village,m.age||'',m.status||''].map(x=>'"'+String(x||'').replace(/"/g,'""')+'"').join(','))).join('\n');
 
 /* ============ COMPONENTS ============ */
 const Head=({title,onBack,onMenu,right,more,menuEl})=>html`<header>${onBack?html`<button onClick=${onBack} aria-label="Back">←</button>`:html`<button onClick=${onMenu} aria-label="Settings">☰</button>`}<span style=${{flex:1}}>${title}</span>${right}${more&&html`<button onClick=${more} aria-label="More">⋮</button>`}${menuEl}</header>`;
 const SearchBar=({value,onChange,ph,inputRef,onMic})=>html`<div className="sb"><span className="sbi">🔍</span><input ref=${inputRef} type="search" value=${value} onChange=${e=>onChange(e.target.value)} placeholder=${ph} aria-label=${ph}/>${onMic&&html`<button className="mic" onClick=${onMic} aria-label="Voice search">🎤</button>`}</div>`;
 const WardBadge=({w})=>html`<span className=${'badge'+(w==='mixed'?' mx':'')}>${LBL(w)}</span>`;
-const WardTile=({w,onClick})=>html`<button className=${'tile'+(w==='mixed'?' mix':'')} onClick=${onClick}>${w==='mixed'?html`<b>Mixed<br/>Data</b>`:html`<b>${w}</b><small>Ward</small>`}</button>`;
+const WardTile=({w,onClick,todo})=>html`<button className=${'tile'+(w==='mixed'?' mix':'')} onClick=${onClick}>${w==='mixed'?html`<b>Mixed<br/>Data</b>`:html`<b>${w}</b><small>Ward</small>`}${todo>0&&html`<span className="todo" title=${todo+' not registered'}>⚠️ ${todo}</span>`}</button>`;
+const StatusBadge=({s})=>STATUS[s]?html`<span className=${'sbadge '+s}>${STATUS[s].icon} ${STATUS[s].label}</span>`:null;
+/* Filter tabs for a member list: All / Not registered / Registered / Unknown, with counts */
+function StatusTabs({list,value,onChange}){const n={all:list.length,not_registered:0,registered:0,'':0};list.forEach(m=>{n[m.status||'']++});
+  const tabs=[['all','All'],['not_registered','⚠️ Not registered'],['registered','✅ Registered'],['','Unknown']].filter(([k])=>k==='all'||n[k]>0||value===k);
+  if(tabs.length<2)return null;
+  return html`<div className="tabs" role="tablist">${tabs.map(([k,l])=>html`<button key=${k||'unknown'} role="tab" aria-selected=${value===k} className=${'tab '+(k||'unknown')+(value===k?' on':'')} onClick=${()=>onChange(k)}>${l} <b>${n[k]}</b></button>`)}</div>`}
 const CONTACT_LABELS={call:'Call',sms:'SMS',whatsapp:'WhatsApp'};
 const CONTACT_SHORT={call:'Call',sms:'SMS',whatsapp:'WA'};
 function ContactStatus({statuses}){return html`<span className="contact-statuses" aria-label="Contact status">${Object.entries(CONTACT_SHORT).map(([action,label])=>{const status=statuses&&statuses[action];return html`<span key=${action} className=${'contact-mark'+(status?' done':'')} title=${status?`${CONTACT_LABELS[action]} clicked ${new Date(status.at).toLocaleString()}`:`${CONTACT_LABELS[action]} not clicked`} aria-label=${status?`${CONTACT_LABELS[action]} clicked`:`${CONTACT_LABELS[action]} not clicked`}>${label}${status?' ✓':''}</span>`})}</span>`}
 function Field({label,req,err,children}){return html`<label className="f"><span>${label}${req?' *':''}</span>${children}${err&&html`<em>${err}</em>`}</label>`}
 const rows=m=>[['Relation',relText(m)],['Address',m.house],['Street/Area',m.street],['Village/Town',m.village],['Age',m.age],['Phone',m.phone],['To check',m.review]].filter(r=>r[1]);
-function Acts({m,msgText,onWa,onSms,onCall,big}){const has=validPhone(m.phone);const body=encodeURIComponent(fill(msgText,m));
-  return html`<div className=${'acts'+(big?' big':'')}><a className=${'btn fill'+(has?'':' off')} href=${has?`https://wa.me/${waNum(m.phone)}?text=${body}`:undefined} target="_blank" rel="noopener" onClick=${e=>has&&onWa(e,m)}>💬 WhatsApp</a>
+function Acts({m,msgFor,onWa,onSms,onCall,big}){const has=validPhone(m.phone);const body=encodeURIComponent(fill(msgFor(m),m));const ask=m.status==='not_registered';
+  return html`<div className=${'acts'+(big?' big':'')}><a className=${'btn fill'+(ask?' ask':'')+(has?'':' off')} href=${has?`https://wa.me/${waNum(m.phone)}?text=${body}`:undefined} target="_blank" rel="noopener" onClick=${e=>has&&onWa(e,m)}>💬 ${ask?(big?'WhatsApp: ask to register':'Ask to register'):'WhatsApp'}</a>
    <a className=${'btn'+(has?'':' off')} href=${has?`sms:${ten(m.phone)}?body=${body}`:undefined} onClick=${e=>has&&onSms(e,m)}>✉ SMS</a>
    <a className=${'btn'+(has?'':' off')} href=${has?`tel:${ten(m.phone)}`:undefined} onClick=${()=>has&&onCall(m)}>📞 Call</a></div>`}
-const MemberCard=({m,showWard,onOpen,contactStatus,...p})=>html`<div className="mem"><h4 onClick=${()=>onOpen(m)}><span>${m.name}</span><span className="mem-head-meta"><${ContactStatus} statuses=${contactStatus}/><span className="row" style=${{flex:'none'}}>${m.review&&html`<span className="badge sm">REVIEW</span>`}${showWard&&html`<${WardBadge} w=${m.ward}/>`}</span></span></h4>
+const MemberCard=({m,showWard,onOpen,contactStatus,...p})=>html`<div className=${'mem'+(m.status?' st-'+m.status:'')}><h4 onClick=${()=>onOpen(m)}><span>${m.name}${m.status&&html`<br/><${StatusBadge} s=${m.status}/>`}</span><span className="mem-head-meta"><${ContactStatus} statuses=${contactStatus}/><span className="row" style=${{flex:'none'}}>${m.review&&html`<span className="badge sm">REVIEW</span>`}${showWard&&html`<${WardBadge} w=${m.ward}/>`}</span></span></h4>
   <div className="kv" onClick=${()=>onOpen(m)}>${rows(m).map(([k,v])=>html`<${React.Fragment} key=${k}><span>${k}</span><span>: ${v}</span><//>`)}</div><${Acts} m=${m} ...${p}/></div>`;
-function Detail({m,...p}){const ic={Relation:'👪',Address:'🏠','Street/Area':'📍','Village/Town':'🏘',Age:'🎂',Phone:'📞','To check':'⚠️'};
-  return html`<div className="pad"><div className="dcard"><div className="detail-status"><${ContactStatus} statuses=${p.contactStatus}/></div><div className="avatar">👤</div><h2>${m.name}</h2><${WardBadge} w=${m.ward}/>
+function Detail({m,onStatus,...p}){const ic={Relation:'👪',Address:'🏠','Street/Area':'📍','Village/Town':'🏘',Age:'🎂',Phone:'📞','To check':'⚠️'};
+  return html`<div className="pad"><div className="dcard"><div className="detail-status"><${ContactStatus} statuses=${p.contactStatus}/></div><div className="avatar">👤</div><h2>${m.name}</h2><div className="brow"><${WardBadge} w=${m.ward}/><${StatusBadge} s=${m.status}/></div>
+   <div className="stbtns" role="group" aria-label="Voter status"><span className="mut">Voter status:</span>${Object.entries(STATUS).map(([k,v])=>html`<button key=${k} className=${'btn '+k+'-btn'+(m.status===k?' on':'')} aria-pressed=${m.status===k} onClick=${()=>onStatus(m,m.status===k?'':k)}>${v.icon} ${v.label}</button>`)}</div>
    <div className="drows">${rows(m).map(([k,v])=>html`<div key=${k} className="drow"><span>${ic[k]}</span><span className="dk">${k}</span><span>: ${v}</span></div>`)}</div></div><${Acts} big m=${m} ...${p}/></div>`}
 const Sky=()=>html`<svg className="sky" viewBox="0 0 400 90" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g fill="#f7b6d2"><rect x="0" y="60" width="40" height="30"/><rect x="45" y="45" width="30" height="45"/><rect x="80" y="55" width="35" height="35"/><path d="M130 90V50a30 30 0 0 1 60 0v40z"/><rect x="140" y="20" width="6" height="30"/><rect x="174" y="20" width="6" height="30"/><rect x="200" y="50" width="35" height="40"/><rect x="240" y="35" width="28" height="55"/><rect x="272" y="58" width="40" height="32"/><path d="M320 90V60a22 22 0 0 1 44 0v30z"/><rect x="368" y="50" width="32" height="40"/></g></svg>`;
 
@@ -85,6 +99,7 @@ function MemberForm({init,members,onSave,onCancel}){
     if(!Object.keys(er).length&&isDup(members,m))er.name='This member already exists in '+LBL(m.ward)+'.';
     setE(er); if(!Object.keys(er).length)onSave(m)}
   return html`<div className="pad"><${Field} label="Ward Number" req err=${e.ward}><select value=${f.ward} onChange=${set('ward')}><option value="">Select ward (1 - 48)</option>${WARDS.map(w=>html`<option key=${w} value=${w}>Ward ${w}</option>`)}<option value="mixed">Mixed Data</option></select><//>
+   <${Field} label="Voter Status"><select value=${f.status||''} onChange=${set('status')}><option value="">Unknown</option>${Object.entries(STATUS).map(([k,v])=>html`<option key=${k} value=${k}>${v.icon} ${v.label}</option>`)}</select><//>
    <${Field} label="Member Name" req err=${e.name}><input value=${f.name} onChange=${set('name')} placeholder="Enter member name"/><//>
    <div className="row"><${Field} label="Relation Type"><select value=${f.relType} onChange=${set('relType')}>${Object.entries(RELS).map(([k,v])=>html`<option key=${k} value=${k}>${k} - ${v}</option>`)}</select><//>
    <${Field} label="Relation Name"><input value=${f.relName} onChange=${set('relName')} placeholder="Enter relation name"/><//></div>
@@ -119,17 +134,25 @@ function ActivityDashboard(){const[events,setEvents]=useState([]);const[error,se
     <p className="mut">This audit records account email, timestamps, action type, and member counts only. It never records passwords, member names, or message text.</p>
   </div>`}
 
-function Settings({members,addMany,onLogout,userEmail,activityIssue}){
+function Settings({members,addMany,setStatusMany,onLogout,userEmail,activityIssue}){
   const[csv,setCsv]=useState('');const[out,setOut]=useState('');const[info,setInfo]=useState('');const[busy,setBusy]=useState(false);
-  const cnt=w=>members.filter(m=>m.ward===w).length;
+  const cnt=(w,s)=>members.filter(m=>m.ward===w&&(s===undefined||m.status===s)).length;
   async function doImport(text){const rows=parseCSV(text);if(rows.length<2){setInfo('No rows found. The first row must be the column names.');return}
-    const hd=rows[0].map(h=>HM[h.toLowerCase().replace(/[^a-z]/g,'')]||null);let add=[],dup=0,bad=0,list=members.slice();
-    rows.slice(1).forEach((r,i)=>{const m={id:'i'+Date.now()+'-'+i,sample:false,relType:'F',relName:'',house:'',street:'',phone:'',village:'',ward:''};hd.forEach((k,j)=>{if(k)m[k]=(r[j]||'').trim()});
-      m.ward=/mixed/i.test(m.ward)?'mixed':String(parseInt(m.ward,10)||'');m.phone=digits(m.phone).slice(-10);
+    const hd=rows[0].map(h=>HM[h.toLowerCase().replace(/[^a-z]/g,'')]||null);let add=[],dup=0,bad=0;const ix=dupIndex(members);const upd={},newStatus=new Map();
+    rows.slice(1).forEach((r,i)=>{const m={id:'i'+Date.now()+'-'+i,sample:false,relType:'F',relName:'',house:'',street:'',phone:'',village:'',ward:'',status:''};hd.forEach((k,j)=>{if(k)m[k]=(r[j]||'').trim()});
+      m.ward=/mixed/i.test(m.ward)?'mixed':String(parseInt(m.ward,10)||'');m.phone=digits(m.phone).slice(-10);m.status=normStatus(m.status);
       if(!m.name||!(m.ward==='mixed'||WARDS.includes(m.ward))){bad++;return}
-      if(isDup(list,m)){dup++;return}add.push(m);list.push(m)});
-    setBusy(true);try{await addMany(add);setInfo(`Imported ${add.length}. Skipped ${dup} duplicates and ${bad} rows with a missing name or invalid ward.`)}catch(e){setInfo('Import failed: '+(navigator.onLine?e.message:'no internet connection.'))}setBusy(false)}
-  return html`<div className="pad"><div className="card"><h3>Add or import member records</h3><p className="mut">Use the + button for one member. To add many, upload a CSV or paste it below. Column names: ward, name, relType, relName, house, street, phone, village. The Excel headers (Ward, House No, Street, Name, Rel Type, Relation Name, Mobile) also work. Use "mixed" as the ward for Mixed Data. Imported records appear on every team member’s phone.</p>
+      const ex=ix.find(m);
+      /* Already in the app: don't add it twice, but take the voter status from the file */
+      if(ex){const cur=newStatus.has(ex.id)?newStatus.get(ex.id):ex.status;
+        if(m.status&&cur!==m.status&&!String(ex.id).startsWith('i')){if(newStatus.has(ex.id))upd[cur]=upd[cur].filter(id=>id!==ex.id);(upd[m.status]=upd[m.status]||[]).push(ex.id);newStatus.set(ex.id,m.status)}else dup++;return}
+      add.push(m);ix.add(m)});
+    const nUpd=Object.values(upd).reduce((a,l)=>a+l.length,0);
+    setBusy(true);setInfo(`Importing ${add.length} new records${nUpd?` and updating the voter status of ${nUpd} existing records`:''}. Keep this screen open...`);
+    try{await addMany(add,n=>setInfo(`Imported ${n} of ${add.length}. Keep this screen open...`));for(const[s,ids]of Object.entries(upd))await setStatusMany(ids,s);
+      setInfo(`Imported ${add.length} new records. Updated the voter status of ${nUpd} records already in the app. Skipped ${dup} duplicates and ${bad} rows with a missing name or invalid ward.`)}
+    catch(e){setInfo('Import stopped: '+(navigator.onLine?e.message:'no internet connection.')+' Records imported before the error are saved. Importing the same file again skips them.')}setBusy(false)}
+  return html`<div className="pad"><div className="card"><h3>Add or import member records</h3><p className="mut">Use the + button for one member. To add many, upload a CSV or paste it below. Column names: ward, name, relType, relName, house, street, phone, village, status. The Excel headers (Ward, House No, Street, Name, Rel Type, Relation Name, Mobile) also work. Use "mixed" as the ward for Mixed Data. Status can be "registered" or "not_registered"; if a member is already in the app, only their status is updated. Imported records appear on every team member’s phone.</p>
    <input type="file" accept=".csv,text/csv" disabled=${busy} onChange=${e=>{const f=e.target.files[0];if(f)f.text().then(doImport)}}/>
    <textarea style=${{marginTop:8}} value=${csv} onChange=${e=>setCsv(e.target.value)} placeholder="Paste CSV text here"/>
    <div className="row" style=${{marginTop:8}}><button className="btn fill" disabled=${busy} onClick=${()=>doImport(csv)}>${busy?'Importing...':'Import pasted CSV'}</button><button className="btn" onClick=${()=>setOut(csvOut(members))}>Show CSV of all records</button></div>
@@ -139,7 +162,7 @@ function Settings({members,addMany,onLogout,userEmail,activityIssue}){
    <p className="mut">Tester activity may be logged for ${ADMIN_EMAIL}: sign-ins, member changes, and Call/SMS/WhatsApp button clicks. Passwords and message contents are never logged. The dashboard shows 30 days; stored records remain in Supabase until deleted.</p>
    <div className="row"><button className="btn" onClick=${onLogout}>Log out</button></div></div>
    ${userEmail&&userEmail.toLowerCase()===ADMIN_EMAIL&&html`<${ActivityDashboard}/>`}
-   <div className="card"><h3>Records per ward (${members.length} total)</h3><table><tbody>${WARDS.concat('mixed').map(w=>html`<tr key=${w}><td>${LBL(w)}</td><td>${cnt(w)}</td></tr>`)}</tbody></table></div></div>`;
+   <div className="card"><h3>Records per ward (${members.length} total)</h3><table><thead><tr><th></th><th>⚠️ Not reg.</th><th>✅ Reg.</th><th>Total</th></tr></thead><tbody>${WARDS.concat('mixed').map(w=>html`<tr key=${w}><td>${LBL(w)}</td><td>${cnt(w,'not_registered')}</td><td>${cnt(w,'registered')}</td><td>${cnt(w)}</td></tr>`)}</tbody></table></div></div>`;
 }
 
 /* ============ APP ============ */
@@ -154,7 +177,13 @@ function App(){
   const contactWriteQueues=useRef(new Map());
   async function logActivity(action,count){if(!session||!session.user)return;const{error}=await writeActivity(session.user,action,count);
     if(error){console.error('Tester activity could not be recorded.',error);setActivityIssue(true)}else setActivityIssue(false)}
-  async function addMany(list){for(let i=0;i<list.length;i+=500){const chunk=list.slice(i,i+500);const{data,error}=await sb.from('members').insert(chunk.map(toRow)).select();if(error)throw error;setRaw(l=>l.concat(data.map(fromRow)));await logActivity('member_add',chunk.length)}}
+  /* Live updates may deliver the same rows first, so never add an id twice */
+  const mergeRows=rows=>setRaw(l=>{const byId=new Map(rows.map(r=>[r.id,r]));const out=l.map(x=>byId.has(x.id)?byId.get(x.id):x);const seen=new Set(l.map(x=>x.id));return out.concat(rows.filter(r=>!seen.has(r.id)))});
+  async function addMany(list,progress){for(let i=0;i<list.length;i+=500){const chunk=list.slice(i,i+500);const{data,error}=await sb.from('members').insert(chunk.map(toRow)).select();if(error)throw error;mergeRows(data.map(fromRow));await logActivity('member_add',chunk.length);if(progress)progress(Math.min(i+500,list.length))}}
+  async function setStatusMany(ids,status){for(let i=0;i<ids.length;i+=200){const chunk=ids.slice(i,i+200);const{data,error}=await sb.from('members').update({status,updated_at:new Date().toISOString()}).in('id',chunk).select();if(error)throw error;mergeRows(data.map(fromRow));await logActivity('member_edit',chunk.length)}}
+  async function setStatus(m,status){const{data,error}=await sb.from('members').update({status,updated_at:new Date().toISOString()}).eq('id',m.id).select().single();
+    if(error){setToast({text:'Could not change the voter status: '+(navigator.onLine?(/status/.test(error.message)?'the status column is missing. Ask the administrator to run supabase/voter-status.sql.':error.message):'no internet connection.')});return}
+    mergeRows([fromRow(data)]);await logActivity('member_edit');setToast({text:m.name+': '+(STATUS[status]?STATUS[status].label:'status cleared')+'.'})}
   async function remove(id){const{error}=await sb.from('members').delete().eq('id',id);if(error){setToast({text:'Could not delete: '+(navigator.onLine?error.message:'no internet connection.')});return false}setRaw(l=>l.filter(x=>x.id!==id));await logActivity('member_delete');return true}
   async function logout(){await sb.auth.signOut();await idb.set('members',[]);setRaw([]);setCached(false);go('home')}
   const uid=session&&session.user.id;
@@ -166,7 +195,21 @@ function App(){
   const setMsg=v=>{if(!uid)return;setMsgL(v);try{localStorage.setItem('mlc_msg_v2_'+uid,JSON.stringify(v))}catch(e){setToast({text:'Could not save your message on this phone.'})}
     sb.from('app_settings').upsert({key:'common_message_'+uid,value:v}).then(({error})=>{if(error)setToast({text:'Message saved on this phone only: '+(navigator.onLine?error.message:'no internet connection.')})})};
   const[photo,setPhoto]=useState(()=>{try{return localStorage.getItem('mlc_photo_v1')||''}catch(e){return ''}});
-  const ta=useRef(),sr=useRef(),wsr=useRef();
+  /* Second message, sent automatically to members marked Not registered */
+  const[regState,setRegState]=useState({uid:null,text:'',draft:'',editing:true});
+  const reg=regState.uid===uid?regState:{uid,text:'',draft:'',editing:true};
+  const setReg=part=>setRegState(c=>({...(c.uid===uid?c:{uid,text:'',draft:'',editing:true}),...part,uid}));
+  function saveReg(text){if(!uid)return;setReg({text,draft:text,editing:!text});const value={text,saved:!!text};
+    try{localStorage.setItem('mlc_regmsg_v1_'+uid,JSON.stringify(value))}catch(e){setToast({text:'Could not save the register message on this phone.'})}
+    sb.from('app_settings').upsert({key:'register_message_'+uid,value}).then(({error})=>{if(error)setToast({text:'Register message saved on this phone only: '+(navigator.onLine?error.message:'no internet connection.')})})}
+  useEffect(()=>{if(!uid)return;let ok=true;
+    try{const v=JSON.parse(localStorage.getItem('mlc_regmsg_v1_'+uid)||'null');if(v&&typeof v.text==='string')setRegState({uid,text:v.text,draft:v.text,editing:!v.text})}catch(e){}
+    sb.from('app_settings').select('value').eq('key','register_message_'+uid).maybeSingle().then(({data,error})=>{if(!ok||error)return;const v=data&&data.value;
+      if(v&&typeof v.text==='string'){setRegState({uid,text:v.text,draft:v.text,editing:!v.text});try{localStorage.setItem('mlc_regmsg_v1_'+uid,JSON.stringify(v))}catch(e){}}});
+    return()=>{ok=false}},[uid]);
+  const[filt,setFilt]=useState('all');
+  const todo=useMemo(()=>{const c={};raw.forEach(m=>{if(m.status==='not_registered')c[m.ward]=(c[m.ward]||0)+1});return c},[raw]);
+  const ta=useRef(),ta2=useRef(),sr=useRef(),wsr=useRef();
   useEffect(()=>{const snapshot={mlcApp:true,screen:'home',ward:'',selected:null,backScreen:'home',editRecord:null};window.history.replaceState(snapshot,'');
     const onPopState=e=>{const route=e.state;if(!route||!route.mlcApp)return;setScr(route.screen||'home');setWard(route.ward||'');setSel(route.selected||null);setBk(route.backScreen||'home');setEdit(route.editRecord||null);setMenu(false);setWq('');setLim(150);window.scrollTo(0,0)};
     window.addEventListener('popstate',onPopState);return()=>window.removeEventListener('popstate',onPopState)},[]);
@@ -216,7 +259,8 @@ function App(){
   const open=m=>navigate('detail',{selected:m.id,backScreen:scr,editRecord:null});
   const cur=members.find(m=>m.id===sel);
   const saved=msg.saved?msg.text:'';
-  function insert(k){const el=ta.current;const tag='{'+k+'}';if(!el){setDraft(draft+tag);return}const a=el.selectionStart,b=el.selectionEnd;setDraft(draft.slice(0,a)+tag+draft.slice(b));setTimeout(()=>{el.focus();el.selectionStart=el.selectionEnd=a+tag.length},0)}
+  function insertInto(ref,text,set,k){const el=ref.current;const tag='{'+k+'}';if(!el){set(text+tag);return}const a=el.selectionStart,b=el.selectionEnd;set(text.slice(0,a)+tag+text.slice(b));setTimeout(()=>{el.focus();el.selectionStart=el.selectionEnd=a+tag.length},0)}
+  const insert=k=>insertInto(ta,draft,setDraft,k);
   function recordContact(action,m){if(!uid)return;const value={at:new Date().toISOString()};const localKey='mlc_contact_status_v1_'+uid;
     logActivity('contact_'+action);
     setContactState(current=>{const statuses={...(current.uid===uid?current.statuses:{})};statuses[m.id]={...(statuses[m.id]||{}),[action]:value};
@@ -225,10 +269,12 @@ function App(){
     const write=previous.then(async()=>{const{error}=await sb.from('app_settings').upsert({key,value});if(error)setToast({text:'Contact status saved on this phone only: '+(navigator.onLine?error.message:'no internet connection.')})})
       .catch(error=>setToast({text:'Could not sync contact status: '+(navigator.onLine?error.message:'no internet connection.')}));
     writes.set(key,write);write.then(()=>{if(writes.get(key)===write)writes.delete(key)})}
-  const notify=(m,note)=>setToast({text:fill(saved,m)||'(No common message saved. The chat will open without text.)',to:m.name,note});
+  /* Not-registered members always get the register message, never the common one */
+  const msgFor=m=>m.status==='not_registered'?reg.text:saved;
+  const notify=(m,note)=>setToast({text:fill(msgFor(m),m)||(m.status==='not_registered'?'(No "please register" message saved. The chat will open without text.)':'(No common message saved. The chat will open without text.)'),to:m.name,note});
   async function onWa(e,m){
     recordContact('whatsapp',m);
-    const text=fill(saved,m);const url=`https://wa.me/${waNum(m.phone)}?text=${encodeURIComponent(text)}`;
+    const text=fill(msgFor(m),m);const url=`https://wa.me/${waNum(m.phone)}?text=${encodeURIComponent(text)}`;
     const nat=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.WaShare;
     if(nat){e.preventDefault();try{await nat.send({phone:waNum(m.phone),text,image:photo?photo.split(',')[1]:'',mime:'image/jpeg'});
         notify(m,photo?'Choose WhatsApp or WhatsApp Business, review the photo and message, then send it yourself.':'Choose WhatsApp or WhatsApp Business, review the message, then send it yourself.');return}
@@ -247,13 +293,14 @@ function App(){
     const{data,error}=await(ex?sb.from('members').update({...toRow(m),updated_at:new Date().toISOString()}).eq('id',m.id):sb.from('members').insert(toRow(m))).select().single();
     if(error){setToast({text:'Could not save: '+(navigator.onLine?error.message:'no internet connection.')});return}
     const nm=fromRow(data);setRaw(l=>ex?l.map(x=>x.id===nm.id?nm:x):[nm,...l.filter(x=>x.id!==nm.id)]);await logActivity(ex?'member_edit':'member_add');setEdit(null);setToast({text:(ex?'Updated ':'Added ')+nm.name+' in '+LBL(nm.ward)+'.'});go('ward',nm.ward)}
-  const common={msgText:saved,onWa,onSms,onCall,onOpen:open};
+  const common={msgFor,onWa,onSms,onCall,onOpen:open};
   const card=(m,sw)=>html`<${MemberCard} key=${m.id} m=${m} showWard=${sw} contactStatus=${contactStatuses[m.id]} ...${common}/>`;
 
   if(boot||session===undefined||cached===null)return noImg?html`<div className="splash"><img className="sp-photo" src=${ASSET_BASE+'icons/splash.png'} alt="" onError=${e=>{e.target.style.display='none'}}/><h1>MLC<br/>WARD-WISE LIST</h1><div className="dv"><i></i><b></b><i></i></div><p>Shri Kancharla Bhupal Reddy</p><small>Nalgonda</small><div className="spin" role="status" aria-label="Loading"></div><${Sky}/></div>`:html`<div className="splash-full"><img src=${ASSET_BASE+'icons/splash.png'} alt="MLC Ward-wise List" onError=${()=>setNoImg(true)}/></div>`;
   if(!session&&!(cached&&!navigator.onLine))return html`<${Login}/>`;
   const hits=q.trim()?members.filter(m=>hay(m).includes(q.trim().toLowerCase())):[];
-  const list=scr==='ward'?members.filter(m=>m.ward===ward&&(!wq.trim()||hay(m).includes(wq.trim().toLowerCase()))):members.filter(m=>!wq.trim()||hay(m).includes(wq.trim().toLowerCase()));
+  const found=scr==='ward'?members.filter(m=>m.ward===ward&&(!wq.trim()||hay(m).includes(wq.trim().toLowerCase()))):members.filter(m=>!wq.trim()||hay(m).includes(wq.trim().toLowerCase()));
+  const list=filt==='all'?found:found.filter(m=>(m.status||'')===filt);
   const sample0=SAMPLE0,pv=fill(draft,sample0),unk=unknown(draft);
   let body;
   if(scr==='home')body=html`<div className="pad">
@@ -264,17 +311,24 @@ function App(){
      :html`<div className="prev">${msg.text||'No message saved.'}</div><div className="row" style=${{marginTop:8}}><button className="btn" onClick=${()=>{setDraft(msg.text);setEditing(true)}}>Edit</button><button className="btn" onClick=${()=>{setMsg({text:'',saved:false});setDraft('');setEditing(true)}}>Clear</button></div>`}
      <p className="mut" style=${{marginTop:10,marginBottom:2}}>Preview for ${sample0.name}:</p><div className="prev">${(editing?pv:fill(msg.text,sample0))||'Nothing to preview yet.'}</div>
      ${editing&&unk.length>0&&html`<p className="mut" style=${{color:'#d11'}}>Unknown placeholder${unk.length>1?'s':''}: ${unk.map(u=>'{'+u+'}').join(', ')}. They will be sent as typed.</p>`}</div>
+    <div className="card regmsg"><div className="ch"><span className="ci">⚠️</span><div><h3>"Please register" message</h3><p className="mut">Sent automatically when you tap WhatsApp or SMS for a member marked <b>Not registered</b>. Everyone else gets the Common Message above.</p></div></div>
+     ${reg.editing?html`<textarea ref=${ta2} value=${reg.draft} onChange=${e=>setReg({draft:e.target.value})} placeholder="e.g. Namaste {name} garu, your name is not in the new voter list. Please register before the last date..."/>
+      <div className="chips">${KEYS.map(k=>html`<button key=${k} className="chip" onClick=${()=>insertInto(ta2,reg.draft,v=>setReg({draft:v}),k)}>{${k}}</button>`)}</div>
+      <div className="row"><button className="btn fill ask" onClick=${()=>saveReg(reg.draft.trim()?reg.draft:'')}>Save</button><button className="btn" onClick=${()=>setReg({draft:''})}>Clear</button></div>`
+     :html`<div className="prev">${reg.text}</div><div className="row" style=${{marginTop:8}}><button className="btn" onClick=${()=>setReg({draft:reg.text,editing:true})}>Edit</button><button className="btn" onClick=${()=>saveReg('')}>Clear</button></div>`}
+     <p className="mut" style=${{marginTop:10,marginBottom:2}}>Preview for ${sample0.name}:</p><div className="prev">${fill(reg.editing?reg.draft:reg.text,sample0)||'Nothing to preview yet.'}</div></div>
     <div className="card"><div className="ch"><span className="ci">🖼</span><div><h3>WhatsApp Photo</h3><p className="mut">Optional attachment for WhatsApp</p></div></div>
      <div className="row">${photo&&html`<img className="thumb" src=${photo} alt="Selected photo"/>`}
      <label className="btn" style=${{cursor:'pointer'}}>🖼 ${photo?'Replace Photo':'Choose Photo'}<input type="file" accept="image/*" onChange=${pick} hidden/></label>${photo&&html`<button className="btn" onClick=${()=>setPhoto('')}>Remove</button>`}</div></div>
     <${SearchBar} inputRef=${sr} value=${q} onChange=${setQ} ph="Search members across all wards..." onMic=${mic}/>
     ${q.trim()?(hits.length?html`<div className="search-results">${hits.length>100&&html`<p className="mut">Showing the first 100 of ${hits.length} matches. Type more to narrow down.</p>`}${hits.slice(0,100).map(m=>html`<button key=${m.id} className="res" onClick=${()=>{setQ('');open(m)}}><span className="av">👤</span><span style=${{flex:1}}><b>${m.name}</b><br/><span className="mut">${[relText(m),m.street,m.phone].filter(Boolean).join(' | ')}</span></span><${WardBadge} w=${m.ward}/><span className="chev">›</span></button>`)}</div>`:html`<div className="empty">No members found.</div>`)
-     :html`<div className="grid">${WARDS.map(w=>html`<${WardTile} key=${w} w=${w} onClick=${()=>go('ward',w)}/>`)}<${WardTile} w="mixed" onClick=${()=>go('ward','mixed')}/></div>`}</div>`;
-  else if(scr==='ward'||scr==='all')body=html`<div className="pad"><${SearchBar} inputRef=${wsr} value=${wq} onChange=${setWq} ph=${scr==='ward'?'Search in '+LBL(ward)+'...':'Search all members...'}/><p className="mut">Total Members: ${list.length}</p>
+     :html`<div className="grid">${WARDS.map(w=>html`<${WardTile} key=${w} w=${w} todo=${todo[w]} onClick=${()=>go('ward',w)}/>`)}<${WardTile} w="mixed" todo=${todo.mixed} onClick=${()=>go('ward','mixed')}/></div>
+      ${Object.keys(todo).length>0&&html`<p className="mut" style=${{marginTop:8}}>⚠️ = members in that ward who are not registered yet.</p>`}`}</div>`;
+  else if(scr==='ward'||scr==='all')body=html`<div className="pad"><${SearchBar} inputRef=${wsr} value=${wq} onChange=${setWq} ph=${scr==='ward'?'Search in '+LBL(ward)+'...':'Search all members...'}/><${StatusTabs} list=${found} value=${filt} onChange=${v=>{setFilt(v);setLim(150)}}/><p className="mut">${filt==='all'?'Total Members':(STATUS[filt]?STATUS[filt].label:'Unknown status')}: ${list.length}</p>
     ${list.length?html`<div className="member-grid">${list.slice(0,lim).map(m=>card(m,scr==='all'))}</div>`:html`<div className="empty">${scr==='ward'&&!members.some(m=>m.ward===ward)?LBL(ward)+' has no records yet. Tap + to add the first member.':'No members found.'}</div>`}${list.length>lim&&html`<button className="btn" style=${{width:'100%'}} onClick=${()=>setLim(lim+150)}>Show more (${list.length-lim} left)</button>`}</div>`;
-  else if(scr==='detail'&&cur)body=html`<${Detail} m=${cur} ...${common} contactStatus=${contactStatuses[cur.id]}/>`;
+  else if(scr==='detail'&&cur)body=html`<${Detail} m=${cur} ...${common} onStatus=${setStatus} contactStatus=${contactStatuses[cur.id]}/>`;
   else if(scr==='form')body=html`<${MemberForm} init=${edit||{ward:ward?ward:'',name:'',relType:'F',relName:'',house:'',street:'',phone:'',village:'Nalgonda'}} members=${members} onSave=${save} onCancel=${backToPrevious}/>`;
-  else body=html`<${Settings} members=${members} addMany=${addMany} onLogout=${logout} userEmail=${session&&session.user.email||''} activityIssue=${activityIssue}/>`;
+  else body=html`<${Settings} members=${members} addMany=${addMany} setStatusMany=${setStatusMany} onLogout=${logout} userEmail=${session&&session.user.email||''} activityIssue=${activityIssue}/>`;
   const title=scr==='home'?'MLC Ward-wise List':scr==='ward'?LBL(ward):scr==='all'?'All Members':scr==='detail'?'Member Details':scr==='form'?(edit?'Edit Member':'Add Member'):'Settings';
   const items=scr==='home'?[['Settings',()=>go('settings')],['All Members',()=>go('all')]]:scr==='ward'?[['Add member here',()=>navigate('form',{selected:null,editRecord:null})]]:scr==='detail'&&cur?[['Edit',()=>navigate('form',{selected:cur.id,editRecord:cur})],['Delete',()=>{if(confirm('Delete '+cur.name+'?')){remove(cur.id).then(ok=>{if(ok)backToPrevious()})}}]]:[];
   const menuEl=menu&&items.length>0&&html`<div className="menu">${items.map(([l,f])=>html`<button key=${l} onClick=${()=>{setMenu(false);f()}}>${l}</button>`)}</div>`;
