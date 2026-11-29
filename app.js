@@ -25,7 +25,7 @@ async function writeActivity(user,action,count,extra){if(!user||!user.id||!user.
     if(r.error&&extra)r=await sb.from('tester_activity').insert({...base,action:action==='status_change'?'member_edit':action});
     return r}
   catch(error){return{error}}}
-const actInfo=m=>{const n=Number(m&&m.id);return{member_id:Number.isSafeInteger(n)?n:null,ward:m&&m.ward||null}};
+const actInfo=m=>({member_id:m&&m.id!=null?String(m.id):null,ward:m&&m.ward||null});
 async function fetchAll(){const c=await sb.from('members').select('id',{count:'exact',head:true});if(c.error)throw c.error;const n=c.count||0;
   const pages=await Promise.all(Array.from({length:Math.ceil(n/1000)},(_,i)=>sb.from('members').select('*').order('id').range(i*1000,i*1000+999)));
   return pages.flatMap(p=>{if(p.error)throw p.error;return p.data}).map(fromRow)}
@@ -232,19 +232,20 @@ function Reports({members}){
   useEffect(()=>{load()},[]);
   if(!events)return html`<div className="pad">${err?html`<div className="card"><p className="err" role="alert">${err}</p><button className="btn fill" onClick=${load}>Try again</button></div>`:html`<div className="empty">Loading report...</div>`}</div>`;
   const[a,b]=periodRange(p);const ev=events.filter(e=>{const t=Date.parse(e.created_at);return t>=a&&t<b});
-  const contacts=ev.filter(e=>isContact(e)&&e.detail!=='family');const cnt=k=>contacts.filter(e=>e.action==='contact_'+k).length;
+  const extraRow=e=>e.detail==='family'||e.detail==='backfill';
+  const contacts=ev.filter(e=>isContact(e)&&!extraRow(e));const cnt=k=>contacts.filter(e=>e.action==='contact_'+k).length;
   const people=new Set(ev.filter(e=>isContact(e)&&e.member_id!=null).map(e=>String(e.member_id)));
   const regMarked=ev.filter(e=>e.action==='status_change'&&e.detail==='registered').length;
   const added=ev.filter(e=>e.action==='member_add').reduce((s,e)=>s+(e.record_count||1),0);
   const team={};ev.forEach(e=>{if(e.action==='sign_in'&&!team[e.user_email])return;const u=team[e.user_email]=team[e.user_email]||{email:e.user_email,whatsapp:0,sms:0,call:0,people:new Set(),adds:0,reg:0,last:e.created_at};
-    if(isContact(e)){if(e.detail!=='family')u[e.action.slice(8)]++;if(e.member_id!=null)u.people.add(String(e.member_id))}
+    if(isContact(e)){if(!extraRow(e))u[e.action.slice(8)]++;if(e.member_id!=null)u.people.add(String(e.member_id))}
     else if(e.action==='member_add')u.adds+=e.record_count||1;else if(e.action==='status_change'&&e.detail==='registered')u.reg++;
     if(Date.parse(e.created_at)>Date.parse(u.last))u.last=e.created_at});
   const rows=Object.values(team).map(u=>({...u,total:u.whatsapp+u.sms+u.call})).sort((x,y)=>y.total-x.total||y.adds-x.adds);
   const active=new Set(ev.map(e=>e.user_email)).size;
   /* Daily contacts, last 14 days */
   const t0=startOfDay(Date.now());const days=Array.from({length:14},(_,i)=>t0-(13-i)*DAY);const dc={};
-  events.filter(e=>isContact(e)&&e.detail!=='family').forEach(e=>{const k=startOfDay(Date.parse(e.created_at));dc[k]=(dc[k]||0)+1});const mx=Math.max(1,...days.map(d=>dc[d]||0));
+  events.filter(e=>isContact(e)&&e.detail!=='family'&&e.detail!=='backfill').forEach(e=>{const k=startOfDay(Date.parse(e.created_at));dc[k]=(dc[k]||0)+1});const mx=Math.max(1,...days.map(d=>dc[d]||0));
   /* Not-registered follow-up by ward (everyone contacted in the last 30 days) */
   const reached=new Set(events.filter(e=>isContact(e)&&e.member_id!=null).map(e=>String(e.member_id)));
   const wp={};members.forEach(m=>{if(m.status!=='not_registered')return;const w=wp[m.ward]=wp[m.ward]||{ward:m.ward,total:0,reached:0};w.total++;if(reached.has(String(m.id)))w.reached++});
@@ -280,6 +281,19 @@ function Reports({members}){
     <details className="activity-recent"><summary>Recent actions (${fmt(ev.length)})</summary><div className="activity-table-wrap"><table className="activity-table"><thead><tr><th>Time</th><th>Team member</th><th>Action</th><th>Ward</th></tr></thead><tbody>${ev.slice(0,150).map((e,i)=>html`<tr key=${e.id||i}><td>${new Date(e.created_at).toLocaleString()}</td><td>${e.user_email}</td><td>${e.action==='status_change'?'Status → '+(STATUS[e.detail]?STATUS[e.detail].label:'Unknown'):(ACTIVITY_LABELS[e.action]||e.action)}</td><td>${e.ward?LBL(e.ward):''}</td></tr>`)}</tbody></table></div></details>
     <p className="mut">Reports use account email, time, action, member and ward. Passwords and message text are never recorded.</p>
   </div>`}
+
+/* One box per message: while editing it shows the message text; after Save it shows the preview with the photo */
+function MessageCard({cls,icon,title,desc,placeholder,editing,draft,setDraft,taRef,text,saveCls,onSave,onCancel,onEdit,onClear,photo,onPick,onRemovePhoto}){
+  const unk=unknown(draft);
+  const ins=k=>{const el=taRef.current;const tag='{'+k+'}';if(!el){setDraft(draft+tag);return}const a=el.selectionStart,b=el.selectionEnd;setDraft(draft.slice(0,a)+tag+draft.slice(b));setTimeout(()=>{el.focus();el.selectionStart=el.selectionEnd=a+tag.length},0)};
+  return html`<div className=${'card '+(cls||'')}><div className="ch"><span className="ci"><${Icon} n=${icon} s=${20}/></span><div><h3>${title}</h3><p className="mut">${desc}</p></div></div>
+   ${editing?html`<textarea className="msg-editor" ref=${taRef} value=${draft} onChange=${e=>setDraft(e.target.value)} placeholder=${placeholder}/>
+     <div className="chips">${KEYS.map(k=>html`<button key=${k} className="chip" onClick=${()=>ins(k)}>{${k}}</button>`)}</div>
+     ${unk.length>0&&html`<p className="err">Unknown placeholder${unk.length>1?'s':''}: ${unk.map(u=>'{'+u+'}').join(', ')}. They will be sent as typed.</p>`}
+     <div className="row"><button className=${'btn fill '+(saveCls||'')} onClick=${onSave}>Save</button>${text&&html`<button className="btn" onClick=${onCancel}>Cancel</button>`}</div>`
+   :html`<div className="mbox"><small className="mlabel">Preview · how ${SAMPLE0.name} will see it</small>${photo&&html`<img className="mphoto" src=${photo} alt="Photo sent with this message"/>`}<div className="mtext">${fill(text,SAMPLE0)}</div></div>
+     <div className="row"><button className="btn" onClick=${onEdit}><${Icon} n="edit" s=${16}/>Edit</button><button className="btn danger" onClick=${onClear}><${Icon} n="trash" s=${16}/>Clear</button></div>`}
+   <div className="mphotorow">${editing&&photo&&html`<img className="thumb" src=${photo} alt="Photo sent with this message"/>`}<label className="btn" style=${{cursor:'pointer'}}><${Icon} n="image" s=${16}/>${photo?'Change photo':'Add photo'}<input type="file" accept="image/*" onChange=${onPick} hidden/></label>${photo&&html`<button className="btn danger" onClick=${onRemovePhoto}>Remove photo</button>`}</div></div>`}
 
 /* ============ ADMIN: TEAM MEMBERS ============
    Uses the "team-admin" Supabase Edge Function (supabase/functions/team-admin), which checks that the caller is the admin. */
@@ -384,6 +398,7 @@ function App(){
   const setMsg=v=>{if(!uid)return;setMsgL(v);try{localStorage.setItem('mlc_msg_v2_'+uid,JSON.stringify(v))}catch(e){setToast({text:'Could not save your message on this phone.'})}
     sb.from('app_settings').upsert({key:'common_message_'+uid,value:v}).then(({error})=>{if(error)setToast({text:'Message saved on this phone only: '+(navigator.onLine?error.message:'no internet connection.')})})};
   const[photo,setPhoto]=useState(()=>{try{return localStorage.getItem('mlc_photo_v1')||''}catch(e){return ''}});
+  const[regPhoto,setRegPhoto]=useState(()=>{try{return localStorage.getItem('mlc_photo_reg_v1')||''}catch(e){return ''}});
   /* Second message, sent automatically to members marked Not registered */
   const[regState,setRegState]=useState({uid:null,text:'',draft:'',editing:true});
   const reg=regState.uid===uid?regState:{uid,text:'',draft:'',editing:true};
@@ -427,6 +442,7 @@ function App(){
     return()=>{gone=true;if(h&&h.remove)h.remove()}},[]);
   useEffect(()=>{const t=setTimeout(()=>setBoot(false),1200);return()=>clearTimeout(t)},[]);
   useEffect(()=>{try{photo?localStorage.setItem('mlc_photo_v1',photo):localStorage.removeItem('mlc_photo_v1')}catch(e){}},[photo]);
+  useEffect(()=>{try{regPhoto?localStorage.setItem('mlc_photo_reg_v1',regPhoto):localStorage.removeItem('mlc_photo_reg_v1')}catch(e){}},[regPhoto]);
   useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(null),9000);return()=>clearTimeout(t)}},[toast]);
   useEffect(()=>{idb.get('members').then(c=>{if(c&&c.length)setRaw(cur=>cur.length?cur:c);setCached(!!(c&&c.length))});sb.auth.getSession().then(({data})=>setSession(data.session||null)).catch(()=>setSession(null));
     const{data:l}=sb.auth.onAuthStateChange((event,x)=>{setSession(x);if(event==='SIGNED_IN'&&x&&x.user)writeActivity(x.user,'sign_in').then(({error})=>{if(error){console.error('Tester sign-in could not be recorded.',error);setActivityIssue(true)}else setActivityIssue(false)})});return()=>l.subscription.unsubscribe()},[]);
@@ -509,21 +525,21 @@ function App(){
     writes.set(key,write);write.then(()=>{if(writes.get(key)===write)writes.delete(key)})}
   /* Not-registered members always get the register message, never the common one */
   const msgFor=m=>m.status==='not_registered'?reg.text:saved;
-  const notify=(m,note)=>setToast({text:fill(msgFor(m),m)||(m.status==='not_registered'?'(No "please register" message saved. The chat will open without text.)':'(No common message saved. The chat will open without text.)'),to:m.name,note});
+  /* Not-registered members get the register message's photo */
+  const photoFor=m=>m.status==='not_registered'?regPhoto:photo;
   async function onWa(e,m){
-    recordContact('whatsapp',m);
+    recordContact('whatsapp',m);const photo=photoFor(m);
     const text=fill(msgFor(m),m);const url=`https://wa.me/${waNum(m.phone)}?text=${encodeURIComponent(text)}`;
     const nat=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.WaShare;
     if(nat){e.preventDefault();try{await nat.send({phone:waNum(m.phone),text,image:photo?photo.split(',')[1]:'',mime:'image/jpeg'});
-        notify(m,photo?'Choose WhatsApp or WhatsApp Business, review the photo and message, then send it yourself.':'Choose WhatsApp or WhatsApp Business, review the message, then send it yourself.');return}
+        return}
       catch(x){if(String((x&&x.message)||x).includes('WHATSAPP_NOT_INSTALLED')){setToast({text:'WhatsApp is not installed on this phone.'});return}
-        console.error('Could not open WhatsApp share target.',x);window.open(url,'_blank','noopener');
-        notify(m,'Could not open the WhatsApp app chooser. WhatsApp opened in your browser instead. Review the message, then send it yourself.');return}}
-    if(!photo){notify(m,'Opening WhatsApp. Review the message, then send it yourself.');return}
+        console.error('Could not open WhatsApp share target.',x);window.open(url,'_blank','noopener');return}}
+    if(!photo)return;
     try{const b=await(await fetch(photo)).blob();const f=new File([b],'photo.'+(b.type.split('/')[1]||'jpg'),{type:b.type});
-      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text});notify(m,'Choose WhatsApp in the share sheet and pick the contact. Nothing is sent automatically.');return}}catch(x){}
-    window.open(url,'_blank','noopener');notify(m,'The photo could not be attached from here. WhatsApp opened with the text only. Attach the photo yourself in the chat.')}
-  const onSms=(e,m)=>{recordContact('sms',m);notify(m,'Opening your SMS app with the text filled in.')};
+      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text});return}}catch(x){}
+    window.open(url,'_blank','noopener')}
+  const onSms=(e,m)=>recordContact('sms',m);
   const onCall=m=>recordContact('call',m);
   const markFamily=list=>{list.forEach(x=>recordContact('call',x,{family:true}));setToast({text:'Marked '+list.length+(list.length>1?' family members':' family member')+' as contacted.'})};
   /* Everyone's contacts for a member, plus this phone's own ticks in case they have not synced yet */
@@ -531,7 +547,7 @@ function App(){
     if(own&&me)Object.entries(own).forEach(([a,v])=>{if(v&&v.at&&!l.some(c=>c.email===me&&c.action===a&&Math.abs(Date.parse(c.at)-Date.parse(v.at))<15000))l.push({email:me,action:a,at:v.at})});
     return l.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))};
   const familyOf=m=>{const k=houseKey(m);return k&&famMap.get(k)||[m]};
-  function pick(e){const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);setPhoto(c.toDataURL('image/jpeg',.85))};im.onerror=()=>setPhoto(r.result);im.src=r.result};r.readAsDataURL(f)}
+  const pick=setter=>e=>{const setPhoto=setter;const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);setPhoto(c.toDataURL('image/jpeg',.85))};im.onerror=()=>setPhoto(r.result);im.src=r.result};r.readAsDataURL(f)};
   function mic(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){setToast({text:'Voice search is not supported on this device.'});return}const r=new R();r.lang='en-IN';r.onresult=e=>setQ(e.results[0][0].transcript);r.start()}
   async function save(m){const ex=members.some(x=>x.id===m.id);
     const{data,error}=await(ex?sb.from('members').update({...toRow(m),updated_at:new Date().toISOString()}).eq('id',m.id):sb.from('members').insert(toRow(m))).select().single();
@@ -577,22 +593,15 @@ function App(){
   else if(scr==='detail')body=html`<div className="pad"><div className="empty">This member is no longer in the list.</div></div>`;
   else if(scr==='form')body=html`<${MemberForm} init=${edit||{ward:ward?ward:'',name:'',relType:'F',relName:'',house:'',street:'',phone:'',village:'Nalgonda',status:''}} members=${members} onSave=${save} onCancel=${backToPrevious}/>`;
   else if(scr==='messages')body=html`<div className="pad">
-    <div className="card"><div className="ch"><span className="ci"><${Icon} n="msg" s=${20}/></span><div><h3>Common message</h3><p className="mut">Sent to everyone who is not marked Not registered. Saved for your account.</p></div></div>
-     ${editing?html`<textarea className="common-message-editor" ref=${ta} value=${draft} onChange=${e=>setDraft(e.target.value)} placeholder="Type your message here..."/>
-      <div className="chips">${KEYS.map(k=>html`<button key=${k} className="chip" onClick=${()=>insert(k)}>{${k}}</button>`)}</div>
-      <div className="row"><button className="btn fill" onClick=${()=>{setMsg({text:draft,saved:true});setEditing(false);setToast({text:'Common message saved.'})}}>Save</button><button className="btn" onClick=${()=>setDraft('')}>Clear</button></div>`
-     :html`<div className="row"><button className="btn" onClick=${()=>{setDraft(msg.text);setEditing(true)}}><${Icon} n="edit" s=${16}/>Edit</button><button className="btn danger" onClick=${()=>{setMsg({text:'',saved:false});setDraft('');setEditing(true)}}><${Icon} n="trash" s=${16}/>Clear</button></div>`}
-     <p className="plabel">Preview for ${sample0.name}</p><div className="prev">${(editing?pv:fill(msg.text,sample0))||'Nothing to preview yet.'}</div>
-     ${editing&&unk.length>0&&html`<p className="err">Unknown placeholder${unk.length>1?'s':''}: ${unk.map(u=>'{'+u+'}').join(', ')}. They will be sent as typed.</p>`}</div>
-    <div className="card regmsg"><div className="ch"><span className="ci"><${Icon} n="alert" s=${20}/></span><div><h3>"Please register" message</h3><p className="mut">Sent automatically to members marked <b>Not registered</b>.</p></div></div>
-     ${reg.editing?html`<textarea ref=${ta2} value=${reg.draft} onChange=${e=>setReg({draft:e.target.value})} placeholder="e.g. Namaste {name} garu, your name is not in the new voter list. Please register before the last date..."/>
-      <div className="chips">${KEYS.map(k=>html`<button key=${k} className="chip" onClick=${()=>insertInto(ta2,reg.draft,v=>setReg({draft:v}),k)}>{${k}}</button>`)}</div>
-      <div className="row"><button className="btn fill ask" onClick=${()=>{saveReg(reg.draft.trim()?reg.draft:'');if(reg.draft.trim())setToast({text:'"Please register" message saved.'})}}>Save</button><button className="btn" onClick=${()=>setReg({draft:''})}>Clear</button></div>`
-     :html`<div className="row"><button className="btn" onClick=${()=>setReg({draft:reg.text,editing:true})}><${Icon} n="edit" s=${16}/>Edit</button><button className="btn danger" onClick=${()=>saveReg('')}><${Icon} n="trash" s=${16}/>Clear</button></div>`}
-     <p className="plabel">Preview for ${sample0.name}</p><div className="prev">${fill(reg.editing?reg.draft:reg.text,sample0)||'Nothing to preview yet.'}</div></div>
-    <div className="card"><div className="ch"><span className="ci"><${Icon} n="image" s=${20}/></span><div><h3>WhatsApp photo</h3><p className="mut">Optional. Attached when you send on WhatsApp.</p></div></div>
-     <div className="row">${photo&&html`<img className="thumb" src=${photo} alt="Selected photo"/>`}
-     <label className="btn" style=${{cursor:'pointer'}}><${Icon} n="image" s=${16}/>${photo?'Replace photo':'Choose photo'}<input type="file" accept="image/*" onChange=${pick} hidden/></label>${photo&&html`<button className="btn danger" onClick=${()=>setPhoto('')}>Remove</button>`}</div></div></div>`;
+    <${MessageCard} icon="msg" title="Common message" desc="Sent to everyone who is not marked Not registered. Saved for your account." placeholder="Type your message here..."
+     editing=${editing} draft=${draft} setDraft=${setDraft} taRef=${ta} text=${msg.saved?msg.text:''}
+     onSave=${()=>{if(!draft.trim()){setMsg({text:'',saved:false});setDraft('');setEditing(true);return}setMsg({text:draft,saved:true});setEditing(false)}}
+     onCancel=${()=>{setDraft(msg.text);setEditing(false)}} onEdit=${()=>{setDraft(msg.text);setEditing(true)}} onClear=${()=>{setMsg({text:'',saved:false});setDraft('');setEditing(true)}}
+     photo=${photo} onPick=${pick(setPhoto)} onRemovePhoto=${()=>setPhoto('')}/>
+    <${MessageCard} cls="regmsg" icon="alert" title=${'"Please register" message'} desc="Sent automatically to members marked Not registered, with its own photo." placeholder="e.g. Namaste {name} garu, your name is not in the new voter list. Please register before the last date..."
+     editing=${reg.editing} draft=${reg.draft} setDraft=${v=>setReg({draft:v})} taRef=${ta2} text=${reg.text} saveCls="ask"
+     onSave=${()=>saveReg(reg.draft.trim()?reg.draft:'')} onCancel=${()=>setReg({draft:reg.text,editing:false})} onEdit=${()=>setReg({draft:reg.text,editing:true})} onClear=${()=>saveReg('')}
+     photo=${regPhoto} onPick=${pick(setRegPhoto)} onRemovePhoto=${()=>setRegPhoto('')}/></div>`;
   else if(scr==='reports'&&isAdmin)body=html`<${Reports} members=${members}/>`;
   else if(scr==='team'&&isAdmin)body=html`<${TeamAdmin} setToast=${setToast}/>`;
   else body=html`<${Settings} members=${members} addMany=${addMany} setStatusMany=${setStatusMany} onLogout=${logout} userEmail=${session&&session.user.email||''} activityIssue=${activityIssue} onReports=${()=>goTab('reports')} onTeam=${()=>goTab('team')}/>`;
