@@ -91,7 +91,7 @@ export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void;
                   <button key={w} className="ward" onClick={() => nav.go('ward', { ward: w })} aria-label={`${w === 'mixed' ? 'Mixed data' : 'Ward ' + w}: ${total} members, ${reg} registered, ${c.todo[w] || 0} not registered`}>
                     {c.todo[w] > 0 && <span className="ward__todo">{c.todo[w]}</span>}
                     <span className={'ward__no' + (w === 'mixed' ? ' ward__no--sm' : '')}>{w === 'mixed' ? 'Mixed' : w}</span>
-                    <span className="ward__label">{fmt(total)} people</span>
+                    <span className="ward__label"><Icon n="users" s={12} w={2.2} />{fmt(total)}</span>
                     <span className="ward__bar"><i style={{ width: total ? (reg * 100) / total + '%' : 0 }} /></span>
                   </button>
                 );
