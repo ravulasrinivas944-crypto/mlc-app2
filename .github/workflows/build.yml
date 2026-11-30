@@ -76,4 +76,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/release/*.apk MLC-Ward-List.apk
-          gh release create "v${{ github.run_number }}" MLC-Ward-List.apk --repo "${{ github.repository }}" --title "MLC Ward List build ${{ github.run_number }}" --notes "Automatic build from ${{ github.sha }}" --latest
+          gh release create "v${{ github.run_number }}" MLC-Ward-List.apk --repo "${{ github.repository }}" --title "MLC Connect build ${{ github.run_number }}" --notes "Automatic build from ${{ github.sha }}" --latest

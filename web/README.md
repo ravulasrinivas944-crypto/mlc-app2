@@ -1,4 +1,4 @@
-# MLC Ward-wise List – app v2
+# MLC Connect – app v2
 
 Vite + React + TypeScript rebuild of the app in the repo root.
 

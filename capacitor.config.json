@@ -1,6 +1,6 @@
 {
   "appId": "com.mlc.wardlist",
-  "appName": "MLC Ward List",
+  "appName": "MLC Connect",
   "webDir": "www",
   "server": {
     "url": "https://ravulasrinivas944-crypto.github.io/mlc-app2/",

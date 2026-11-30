@@ -89,7 +89,7 @@ export function App() {
 
   const member = route.screen === 'detail' ? data.byId.get(route.sel) : undefined;
   const titles: Record<string, [string, string]> = {
-    home: ['MLC Ward-wise List', 'Nalgonda'], ward: [wardLabel(route.ward), fmt(data.members.filter((m) => m.ward === route.ward).length) + ' members'],
+    home: ['MLC Connect', 'Nalgonda'], ward: [wardLabel(route.ward), fmt(data.members.filter((m) => m.ward === route.ward).length) + ' members'],
     all: ['All members', fmt(data.members.length) + ' members'], detail: [member?.name || 'Member', member ? wardLabel(member.ward) : ''],
     form: [route.edit ? 'Edit member' : 'Add member', ''], messages: ['Messages', ''], settings: ['Settings', ''], reports: ['Reports', ''], team: ['Team members', ''],
   };
@@ -121,7 +121,7 @@ export function App() {
       <header ref={header} className="header">
         <div className="header__bar">
           {route.screen === 'home' && route.depth === 0
-            ? <div className="brandmark"><span className="brandmark__logo" aria-hidden="true">MLC</span><span><b>Ward-wise List</b><small>Nalgonda</small></span></div>
+            ? <div className="brandmark"><span className="brandmark__logo" aria-hidden="true">MLC</span><span><b>Connect</b><small>Nalgonda</small></span></div>
             : <><button className="icon-btn icon-btn--soft" aria-label="Back" onClick={() => nav.back()}><Icon n="back" s={20} /></button>
               <div className="header__title"><b>{title}</b>{sub && <small>{sub}</small>}</div></>}
           {(data.pending > 0 || !data.online) && <span className={'sync-pill' + (data.online ? '' : ' sync-pill--off')} title="Changes are saved on this phone and sent when online"><Icon n={data.online ? 'cloud' : 'cloudOff'} s={14} />{data.online ? `Sending ${data.pending}` : data.pending ? `${data.pending} waiting` : 'Offline'}</span>}

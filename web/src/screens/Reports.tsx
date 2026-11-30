@@ -67,7 +67,7 @@ export function Reports() {
 
   const label = PERIODS.find((x) => x[0] === p)![1];
   const when = p === 'today' || p === 'yesterday' ? dateText(r.a) : dateText(r.a) + ' – ' + dateText(r.b - 1);
-  const summary = [`📊 *MLC Ward-wise List – ${label} report*`, `🗓 ${when}`, '',
+  const summary = [`📊 *MLC Connect – ${label} report*`, `🗓 ${when}`, '',
     `📞 Contacts: *${fmt(r.contacts.length)}* (WhatsApp ${fmt(r.cnt('whatsapp'))} · SMS ${fmt(r.cnt('sms'))} · Call ${fmt(r.cnt('call'))})`,
     `👥 People reached: *${fmt(r.people.size)}*`, `✅ Marked registered: *${fmt(r.regMarked)}*`, `🧑‍🤝‍🧑 Active team members: *${r.active}*`,
     `⚠️ Not registered followed up (30 days): *${fmt(r.nrR)} of ${fmt(r.nrT)}* (${r.nrPct}%)`,
