@@ -55,7 +55,7 @@ export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void;
         </div>
       </section>
 
-      <SearchBox value={q} onChange={setQ} placeholder="Search name, street, house, phone…" inputRef={searchRef} onMic={mic} />
+      <SearchBox value={q} onChange={setQ} placeholder="Name, house no. or phone" inputRef={searchRef} onMic={mic} />
 
       {q.trim() ? (
         hits.length ? (

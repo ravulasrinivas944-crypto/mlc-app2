@@ -13,15 +13,15 @@ export interface ContactApi {
 
 export function Actions({ m, c, big }: { m: Member; c: ContactApi; big?: boolean }) {
   const l = c.links(m), ask = m.status === 'not_registered';
-  const label = !l ? 'No phone number' : ask ? 'Ask to register' : 'WhatsApp';
+  const label = !l ? 'No phone' : ask ? 'Ask to register' : 'WhatsApp';
   return (
     <>
       <a className={'btn ' + (ask ? 'btn--warn' : 'btn--whatsapp') + (big ? ' btn--lg grow' : '')} href={l?.wa} target="_blank" rel="noopener" aria-disabled={!l}
-        onClick={(e) => l && c.whatsapp(e, m)}><Icon n="msg" s={18} />{label}</a>
+        onClick={(e) => l && c.whatsapp(e, m)}><Icon n="msg" s={18} /><span className="btn__text">{label}</span></a>
       <a className={'btn btn--secondary' + (big ? ' btn--lg' : '')} href={l?.sms} aria-disabled={!l} aria-label="SMS" onClick={() => l && c.sms(m)}>
-        <Icon n="sms" s={18} />{big && 'SMS'}</a>
+        <Icon n="sms" s={18} />{big && <span className="btn__text btn__text--opt">SMS</span>}</a>
       <a className={'btn btn--secondary' + (big ? ' btn--lg' : '')} href={l?.tel} aria-disabled={!l} aria-label="Call" onClick={() => l && c.call(m)}>
-        <Icon n="phone" s={18} />{big && 'Call'}</a>
+        <Icon n="phone" s={18} />{big && <span className="btn__text btn__text--opt">Call</span>}</a>
     </>
   );
 }
