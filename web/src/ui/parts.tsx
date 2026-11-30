@@ -31,8 +31,8 @@ export function useCountUp(value: number, ms = 900) {
 export function Ring({ pct, label, size = 92 }: { pct: number; label: string; size?: number }) {
   const r = (size - 10) / 2, c = 2 * Math.PI * r;
   return (
-    <div className="ring" style={{ width: size, height: size }} role="img" aria-label={`${pct}% ${label}`}>
-      <svg width={size} height={size}>
+    <div className="ring" role="img" aria-label={`${pct}% ${label}`}>
+      <svg viewBox={`0 0 ${size} ${size}`} width="100%" height="100%">
         <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#86efac" /><stop offset="100%" stopColor="#f6e2a8" /></linearGradient></defs>
         <circle className="ring__track" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="8" />
         <circle className="ring__bar" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="8" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, Math.max(0, pct)) / 100)} />
