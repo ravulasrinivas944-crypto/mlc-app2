@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { sb } from '../lib/supabase';
 import { ADMIN_EMAIL, shortName } from '../lib/text';
@@ -27,15 +27,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [photo, setPhotoS] = useState(() => ls.get('mlc_photo_v1') || '');
   const [regPhoto, setRegPhotoS] = useState(() => ls.get('mlc_photo_reg_v1') || '');
 
+  // Supabase repeats SIGNED_IN whenever it re-checks the session (focus, token refresh), so a sign-in is
+  // logged only on a real change from signed out to signed in, once the store knows the user.
+  const knownUid = useRef<string | null | undefined>(undefined);
+  const signInPending = useRef(false);
   useEffect(() => {
     sb.auth.getSession().then(({ data }) => setSession(data.session)).catch(() => setSession(null));
-    const { data } = sb.auth.onAuthStateChange((ev, s) => { setSession(s); if (ev === 'SIGNED_IN' && s) store.log('sign_in'); });
+    const { data } = sb.auth.onAuthStateChange((ev, s) => {
+      setSession(s);
+      const id = s?.user.id || null;
+      if (ev === 'SIGNED_IN' && id && knownUid.current === null) signInPending.current = true;
+      knownUid.current = id;
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
     if (!uid) return;
     store.start({ id: uid, email });
+    if (signInPending.current) { signInPending.current = false; store.log('sign_in'); }
     // Messages: phone copy first, then the saved copy from the server (same keys as the old app)
     const read = (k: string) => { try { const v = JSON.parse(ls.get(k) || 'null'); return v && typeof v.text === 'string' ? (v.saved === false ? '' : v.text) : null; } catch { return null; } };
     const c = read('mlc_msg_v2_' + uid); if (c !== null) setCommonS(c);

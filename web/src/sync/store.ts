@@ -154,7 +154,7 @@ export class Store {
       if (p.eventType === 'DELETE') { const byId = new Map(this.state.byId); byId.delete(String((p.old as MemberRow).id)); this.publish(byId); return; }
       this.incoming.push(p.new as MemberRow);
       if (!this.applyTimer) this.applyTimer = setTimeout(() => { // batch bursts (e.g. bulk imports) into one screen update
-        const byId = new Map(this.state.byId); mergeRows(byId, this.incoming, ''); this.incoming = []; // cursor moves only on real syncs this.applyTimer = null;
+        const byId = new Map(this.state.byId); mergeRows(byId, this.incoming, ''); this.incoming = []; this.applyTimer = null; // cursor moves only on real syncs
         this.applyOutboxLocally(byId); this.publish(byId);
       }, 400);
     }).subscribe();

@@ -26,6 +26,7 @@ create table if not exists public.member_deletions (
 );
 create index if not exists member_deletions_deleted_at_idx on public.member_deletions (deleted_at);
 alter table public.member_deletions enable row level security;
+grant select on public.member_deletions to authenticated;
 drop policy if exists "Signed-in users can read deletions" on public.member_deletions;
 create policy "Signed-in users can read deletions" on public.member_deletions for select to authenticated using (true);
 
