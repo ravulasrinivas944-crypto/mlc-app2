@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/* In-memory fake of the parts of supabase-js the store uses. Ids are UUIDs, like the real database. */
+type Row = Record<string, any>;
+const db: Record<string, Row[]> = { members: [], member_deletions: [], tester_activity: [], app_settings: [] };
+const calls: { table: string; op: string; filters: string[]; rows?: number }[] = [];
+class Q {
+  f: ((r: Row) => boolean)[] = []; names: string[] = []; op = 'select'; payload: any = null; one = false; rng: [number, number] | null = null; sortKeys: string[] = [];
+  constructor(public t: string) {}
+  select() { return this; }
+  order(k: string) { this.sortKeys.push(k); return this; }
+  range(a: number, b: number) { this.rng = [a, b]; return this; }
+  eq(k: string, v: any) { this.names.push('eq:' + k); this.f.push((r) => String(r[k]) === String(v)); return this; }
+  in(k: string, v: any[]) { this.f.push((r) => v.map(String).includes(String(r[k]))); return this; }
+  gte(k: string, v: string) { this.names.push('gte:' + k); this.f.push((r) => r[k] >= v); return this; }
+  gt(k: string, v: string) { this.names.push('gt:' + k); this.f.push((r) => r[k] > v); return this; }
+  like(k: string, v: string) { const p = v.replace('%', ''); this.f.push((r) => String(r[k]).startsWith(p)); return this; }
+  or(expr: string) {
+    const m = /updated_at\.gt\."(.+?)",and\(updated_at\.eq\."(.+?)",id\.gt\."(.*?)"\)/.exec(expr)!;
+    this.names.push('after:updated_at');
+    this.f.push((r) => r.updated_at > m[1] || (r.updated_at === m[2] && String(r.id) > m[3]));
+    return this;
+  }
+  limit(n: number) { this.rng = [0, n - 1]; return this; }
+  not(k: string) { this.f.push((r) => r[k] != null); return this; }
+  insert(p: any) { this.op = 'insert'; this.payload = p; return this; }
+  update(p: any) { this.op = 'update'; this.payload = p; return this; }
+  upsert(p: any) { this.op = 'upsert'; this.payload = p; return this; }
+  delete() { this.op = 'delete'; return this; }
+  single() { this.one = true; return this; } maybeSingle() { this.one = true; return this; }
+  run() {
+    if (!navigator.onLine) return { data: null, error: { message: 'TypeError: Failed to fetch' } };
+    const T = (db[this.t] ||= []); const m = (r: Row) => this.f.every((f) => f(r)); let data: any;
+    const now = new Date().toISOString();
+    if (this.op === 'select') { data = T.filter(m); for (const k of [...this.sortKeys].reverse()) data.sort((a: Row, b: Row) => String(a[k]).localeCompare(String(b[k]))); if (this.rng) data = data.slice(this.rng[0], this.rng[1] + 1); }
+    else if (this.op === 'insert') { data = [].concat(this.payload).map((r: Row) => ({ created_at: now, ...r, updated_at: now })); T.push(...data); }
+    else if (this.op === 'update') { data = T.filter(m); data.forEach((r: Row) => Object.assign(r, this.payload, { updated_at: now })); }
+    else if (this.op === 'upsert') { [].concat(this.payload).forEach((p: Row) => { const i = T.findIndex((r) => r.key === p.key); if (i >= 0) T[i] = p; else T.push(p); }); data = this.payload; }
+    else { const gone = T.filter(m); db[this.t] = T.filter((r) => !m(r)); gone.forEach((r) => db.member_deletions.push({ member_id: r.id, deleted_at: now })); data = []; }
+    calls.push({ table: this.t, op: this.op, filters: this.names, rows: Array.isArray(data) ? data.length : 1 });
+    data = JSON.parse(JSON.stringify(data));
+    return { data: this.one ? data[0] || null : data, error: null };
+  }
+  then(res: any, rej: any) { return Promise.resolve(this.run()).then(res, rej); }
+}
+vi.mock('../lib/supabase', () => ({ sb: { from: (t: string) => new Q(t), channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {} } }));
+
+const { Store } = await import('./store');
+const uuid = (n: number) => `8260c795-e2e6-4145-9fdb-${String(n).padStart(12, '0')}`;
+let online = true;
+Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+beforeEach(() => {
+  online = true; calls.length = 0;
+  db.members = Array.from({ length: 2500 }, (_, i) => ({ id: uuid(i + 1), ward: String((i % 48) + 1), name: 'Member ' + (i + 1), status: '', updated_at: '2026-11-01T00:00:00.000Z' }));
+  db.member_deletions = []; db.tester_activity = []; db.app_settings = [];
+});
+
+describe('sync engine', () => {
+  it('downloads everything once, then only what changed', async () => {
+    const user = { id: 'u-' + Math.random(), email: 'Tester@Example.test' };
+    const s1 = new Store(); await s1.start(user);
+    expect(s1.state.members).toHaveLength(2500);
+    await wait(1700); // saved to the phone
+    s1.stop();
+
+    db.members[10].name = 'Changed Name'; db.members[10].updated_at = '2026-11-20T00:00:00.000Z';
+    db.members.splice(20, 1); db.member_deletions.push({ member_id: uuid(21), deleted_at: '2026-11-21T00:00:00.000Z' }); // after the first sync (newest row was 2026-11-01)
+    calls.length = 0;
+
+    const s2 = new Store(); await s2.start(user);
+    const memberReads = calls.filter((c) => c.table === 'members' && c.op === 'select');
+    expect(memberReads.every((c) => c.filters.includes('after:updated_at'))).toBe(true); // delta only, no full download
+    expect(memberReads.reduce((n, c) => n + (c.rows || 0), 0)).toBeLessThan(10);
+    expect(s2.state.byId.get(uuid(11))?.name).toBe('Changed Name');
+    expect(s2.state.byId.has(uuid(21))).toBe(false);
+    expect(s2.state.members).toHaveLength(2499);
+    s2.stop();
+  });
+
+  it('keeps edits made offline and sends them when back online', async () => {
+    const s = new Store(); await s.start({ id: 'u-off', email: 'a@b.test' });
+    online = false;
+    s.updateMember(uuid(5), { status: 'registered' });
+    s.updateMember(uuid(5), { psNo: '805' });
+    expect(s.state.byId.get(uuid(5))?.status).toBe('registered'); // shown immediately
+    expect(s.state.pending).toBe(1); // two edits to one member are sent as one
+    expect(db.members[4].status).toBe('');
+    online = true; await s.flush();
+    expect(db.members[4].status).toBe('registered');
+    expect(db.members[4].ps_no).toBe('805');
+    expect(s.state.pending).toBe(0);
+    s.stop();
+  });
+
+  it('records contacts with the member UUID so the team can see them', async () => {
+    const s = new Store(); await s.start({ id: 'u-c', email: 'Ramesh@Team.test' });
+    const m = s.state.byId.get(uuid(7))!;
+    s.recordContact('whatsapp', m);
+    await wait();
+    const row = db.tester_activity.find((r) => r.action === 'contact_whatsapp');
+    expect(row?.member_id).toBe(uuid(7));
+    expect(row?.user_email).toBe('ramesh@team.test');
+    expect(s.state.team[uuid(7)][0]).toMatchObject({ action: 'whatsapp', email: 'ramesh@team.test' });
+    s.stop();
+  });
+
+  it('an insert then delete made offline cancel out', async () => {
+    const s = new Store(); await s.start({ id: 'u-x', email: 'x@y.test' });
+    online = false;
+    const added = s.addMember({ ward: '1', name: 'Temp', relType: 'F', relName: '', house: '', street: '', phone: '', village: '', age: '', review: '', status: '', psNo: '', psName: '', serial: '' });
+    s.deleteMember(added.id);
+    expect(s.state.pending).toBe(0);
+    s.stop();
+  });
+});

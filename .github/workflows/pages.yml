@@ -19,12 +19,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # App v2 (web/): type-check, run the tests, then build. A failing test stops the deploy.
+      - name: Test and build app v2
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
       - name: Prepare website
         run: |
           mkdir dist
           cp -r index.html download.html offline.html style.css app.js config.js manifest.json sw.js vendor icons dist/
           mkdir dist/portal
           cp -r portal/. dist/portal/
+          # v2 is published at /next/ for testing; the live app at / is unchanged until we switch
+          mkdir dist/next
+          cp -r web/dist/. dist/next/
+          rm -f dist/next/assets/*.map
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
