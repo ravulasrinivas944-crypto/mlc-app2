@@ -20,7 +20,7 @@ export function Login() {
       <Monuments labels={false} />
       <div className="login-hero">
         <img src="./brand/leader.webp" alt="" width={96} height={96} />
-        <h1>MLC Ward-wise List</h1>
+        <h1>MLC Connect</h1>
         <p>Shri Kancharla Bhupal Reddy · Ex MLA, Nalgonda</p>
       </div>
       <form className="login stack" style={{ gap: 16 }} onSubmit={go}>

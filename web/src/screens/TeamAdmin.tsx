@@ -8,7 +8,7 @@ import { Avatar, Empty, Skeleton } from '../ui/parts';
 const APP_LINK = 'https://ravulasrinivas944-crypto.github.io/mlc-app2/download.html';
 interface User { id: string; email: string; name: string; last_sign_in_at: string | null; disabled: boolean; admin: boolean }
 const genPass = () => { const c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789', a = new Uint32Array(10); crypto.getRandomValues(a); return Array.from(a, (x) => c[x % c.length]).join(''); };
-const loginText = (m: { name: string; email: string; password: string }) => `Namaste${m.name ? ' ' + m.name : ''} 🙏\nYour MLC Ward-wise List app login:\n\n📧 Email: ${m.email}\n🔑 Password: ${m.password}\n\n📲 Download the app: ${APP_LINK}`;
+const loginText = (m: { name: string; email: string; password: string }) => `Namaste${m.name ? ' ' + m.name : ''} 🙏\nYour MLC Connect app login:\n\n📧 Email: ${m.email}\n🔑 Password: ${m.password}\n\n📲 Download the app: ${APP_LINK}`;
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.functions.invoke('team-admin', { body });

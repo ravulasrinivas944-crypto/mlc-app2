@@ -95,7 +95,7 @@ export function Settings() {
           <li>Monument photos are colour-tinted and cropped for this app; the tinted versions are shared under the same licences.</li>
         </ul>
       </details>
-      <p className="faint" style={{ textAlign: 'center' }}>MLC Ward-wise List v2</p>
+      <p className="faint" style={{ textAlign: 'center' }}>MLC Connect v2</p>
     </div>
   );
 }

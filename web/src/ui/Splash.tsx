@@ -12,7 +12,7 @@ export function Monuments({ labels = true }: { labels?: boolean }) {
 /* Launch screen: portrait in an animated gold ring over a moving brand gradient, then a soft fade into the app. */
 export function Splash({ leaving }: { leaving: boolean }) {
   return (
-    <div className={'splash' + (leaving ? ' is-leaving' : '')} role="status" aria-label="Loading MLC Ward-wise List">
+    <div className={'splash' + (leaving ? ' is-leaving' : '')} role="status" aria-label="Loading MLC Connect">
       <div className="splash__mesh" aria-hidden="true" />
       <div className="splash__grain" aria-hidden="true" />
       <Monuments />
@@ -23,7 +23,7 @@ export function Splash({ leaving }: { leaving: boolean }) {
           <img src="./brand/leader.webp" alt="" width={148} height={148} />
         </div>
         <p className="splash__eyebrow">Graduates' MLC Constituency</p>
-        <h1 className="splash__title">MLC Ward-wise List</h1>
+        <h1 className="splash__title">MLC Connect</h1>
         <div className="splash__divider" aria-hidden="true"><i /><b /><i /></div>
         <p className="splash__name">Shri Kancharla Bhupal Reddy</p>
         <p className="splash__role">Ex MLA, Nalgonda</p>

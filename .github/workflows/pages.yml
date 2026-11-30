@@ -33,14 +33,20 @@ jobs:
           npm run build
       - name: Prepare website
         run: |
+          # App v2 is the live app at / (the website and the APK, which loads this site)
           mkdir dist
-          cp -r index.html download.html offline.html style.css app.js config.js manifest.json sw.js vendor icons dist/
+          cp -r web/dist/. dist/
+          rm -f dist/assets/*.map
+          # APK download page (linked from the QR poster) and the portal stay at the same addresses
+          cp download.html dist/
           mkdir dist/portal
           cp -r portal/. dist/portal/
-          # v2 is published at /next/ for testing; the live app at / is unchanged until we switch
+          # the previous app stays reachable at /old/ as a fallback
+          mkdir dist/old
+          cp -r index.html offline.html style.css app.js config.js manifest.json sw.js vendor icons dist/old/
+          # /next/ was the v2 test address: send it to the live app
           mkdir dist/next
-          cp -r web/dist/. dist/next/
-          rm -f dist/next/assets/*.map
+          printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../"><script>location.replace("../")</script>' > dist/next/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
