@@ -170,15 +170,16 @@ textarea.input { min-height: 160px; resize: vertical; line-height: 1.55; }
 .nudge > span:nth-child(2) { flex: 1; min-width: 0; }
 .nudge b { display: block; letter-spacing: -0.01em; }
 .nudge .faint { display: block; line-height: 1.4; }
-.ward-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.ward { position: relative; min-height: 96px; padding: 12px 10px 12px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; box-shadow: var(--shadow-1); text-align: left; transition: transform 0.16s var(--ease), box-shadow 0.2s; }
+/* tiles share the width equally; the minimum is in em so phones with large text get 3 bigger tiles per row */
+.ward-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 4.4em), 1fr)); gap: 10px; }
+.ward { position: relative; min-width: 0; min-height: 96px; padding: 12px 8px 12px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; box-shadow: var(--shadow-1); text-align: left; transition: transform 0.16s var(--ease), box-shadow 0.2s; }
 .ward:active { transform: scale(0.95); }
-.ward__no { font-size: var(--t-2xl); font-weight: 760; letter-spacing: -0.04em; color: var(--text); line-height: 1; font-variant-numeric: tabular-nums; }
+.ward__no { font-size: clamp(22px, 1.6em, var(--t-2xl)); font-weight: 760; letter-spacing: -0.04em; color: var(--text); line-height: 1; font-variant-numeric: tabular-nums; }
 .ward__no--sm { font-size: var(--t-md); letter-spacing: -0.01em; padding-top: 4px; }
-.ward__label { font-size: 11px; color: var(--text-3); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ward__label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--text-3); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ward__bar { width: 100%; height: 4px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
 .ward__bar i { display: block; height: 100%; border-radius: inherit; background: var(--ok); }
-.ward__todo { position: absolute; top: 10px; right: 8px; min-width: 22px; height: 20px; padding: 0 6px; border-radius: var(--r-full); background: var(--warn-bg); color: var(--warn); font-size: 10.5px; font-weight: 700; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+.ward__todo { position: absolute; top: 10px; right: 6px; min-width: 22px; height: 20px; padding: 0 5px; border-radius: var(--r-full); background: var(--warn-bg); color: var(--warn); font-size: 10.5px; font-weight: 700; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
 .legend { display: flex; gap: var(--s-3); font-size: 11px; color: var(--text-3); text-transform: none; letter-spacing: 0; font-weight: 500; }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
 
@@ -349,18 +350,43 @@ textarea.input { min-height: 160px; resize: vertical; line-height: 1.55; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
-/* small phones (most of the team): keep everything inside the screen and the big buttons readable */
-@media (max-width: 400px) {
-  .sticky-actions .btn__text--opt { display: none; }  /* SMS / Call become icon buttons, WhatsApp keeps its label */
-  .sticky-actions .btn { padding: 0 14px; }
-  .sticky-actions .grow { padding: 0 12px; }
-  .page { padding-left: 12px; padding-right: 12px; }
-  .chips { margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
-  .hero { padding: 18px; }
-  .stats { gap: 6px; }
-  .ward-grid { gap: 8px; }
+/* ---------- fits any phone ----------
+   Spacing and key sizes scale with the screen width (vw) between a small-phone minimum and the normal size,
+   and grid/flex items may shrink (min-width: 0), so nothing is pushed off screen on narrow phones or with
+   Android's larger text setting. */
+:root { --gutter: clamp(10px, 3.6vw, 16px); }
+.page { padding-left: var(--gutter); padding-right: var(--gutter); }
+.chips { margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter); }
+.banner { margin-left: var(--gutter); margin-right: var(--gutter); }
+.header__bar { padding: 0 clamp(8px, 3vw, 12px); }
+
+@media (max-width: 899px) {
+  .nav { width: calc(100% - 2 * clamp(6px, 3vw, 12px)); max-width: 536px; height: clamp(58px, 17vw, 68px); padding: 0 clamp(2px, 1.5vw, 6px); bottom: calc(clamp(6px, 3vw, 12px) + var(--safe-b)); }
+  .nav__btn { min-width: 0; height: auto; align-self: stretch; margin: 6px 0; font-size: clamp(9.5px, 2.9vw, 11px); }
+  .nav__btn > :last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav__add { width: clamp(44px, 13vw, 52px); height: clamp(44px, 13vw, 52px); margin: 0 clamp(2px, 1vw, 4px); }
 }
-@media (max-width: 340px) {
-  .ward-grid { grid-template-columns: repeat(3, 1fr); }
-  .segmented button { padding: 0 10px; }
+
+.hero { padding: clamp(14px, 4.8vw, 20px); }
+.ring { width: clamp(70px, 23vw, 92px); height: auto; aspect-ratio: 1; }
+.ring__label b { font-size: clamp(17px, 5.6vw, 22px); }
+.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(4px, 1.8vw, 8px); }
+.stat { min-width: 0; padding: clamp(8px, 2.6vw, 12px) clamp(7px, 2.6vw, 12px); }
+.stat b { font-size: clamp(16px, 5.4vw, 22px); }
+.stat small { font-size: clamp(10px, 3vw, 11.5px); overflow-wrap: anywhere; }
+.ward-grid { gap: clamp(6px, 2.2vw, 10px); }
+
+.bars { gap: clamp(2px, 1.1vw, 6px); }
+.bar { min-width: 0; }
+.bar em, .bar small { font-size: clamp(8.5px, 2.6vw, 11px); }
+
+.row > *, .member > *, .result > * { min-width: 0; }
+.segmented button { padding: 0 clamp(9px, 3.4vw, 14px); }
+.chip { padding: 0 clamp(10px, 3.4vw, 14px); }
+@media (max-width: 899px) {
+  .sticky-actions { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .sticky-actions .btn { padding: 0 clamp(12px, 3.8vw, 16px); }
 }
+
+/* narrow screens: SMS / Call become icon buttons, WhatsApp keeps its label */
+@media (max-width: 400px) { .sticky-actions .btn__text--opt { display: none; } }
