@@ -64,7 +64,7 @@ export function MemberList({ ward, filter, setFilter, c }: { ward: string; filte
       </p>
       {data.phase !== 'ready' ? <ListSkeleton /> : !list.length ? (
         onlyNew ? <Empty icon="check" title="Everyone here has been contacted">Turn off “Not contacted only” to see all members.</Empty>
-          : ward && !base.length ? <Empty icon="users" title={`${wardLabel(ward)} has no members yet`} action={<button className="btn btn--primary" onClick={() => nav.go('form', { ward })}><Icon n="plus" s={18} />Add the first member</button>} />
+          : ward && !base.length ? <Empty icon="users" title={`${wardLabel(ward)} has no members yet`} action={<button className="btn btn--primary viewer-hide" onClick={() => nav.go('form', { ward })}><Icon n="plus" s={18} />Add the first member</button>} />
           : <Empty icon="search" title="No members found">Try another word or clear the filters.</Empty>
       ) : families ? (
         <div className="list">{groups.slice(0, limit).map((g) => <FamilyCard key={g.key} members={g.members} teamFor={teamFor} me={app.email} onOpen={open} onCall={c.call} onSpoke={spoke} />)}</div>

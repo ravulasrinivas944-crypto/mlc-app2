@@ -75,7 +75,7 @@ export function FamilyCard({ members, teamFor, me, onOpen, onCall, onSpoke }: { 
           <StatusBadge s={x.status} /><Icon n="fwd" s={16} />
         </button>
       ))}
-      <div className="row" style={{ marginTop: 12, flexWrap: 'nowrap' }}>
+      <div className="row family-actions" style={{ marginTop: 12, flexWrap: 'nowrap' }}>
         {best ? <a className="btn btn--whatsapp grow" style={{ flex: 1 }} href={`tel:${tenDigits(best.phone)}`} onClick={() => onCall(best)}><Icon n="phone" s={17} />Call {firstName(best.name)}</a>
           : <span className="muted" style={{ flex: 1 }}>No phone number in this family</span>}
         {pending.length > 0 && members.length > 1 && <button className="btn btn--secondary" onClick={() => onSpoke(pending)}><Icon n="users" s={17} />Spoke to family</button>}

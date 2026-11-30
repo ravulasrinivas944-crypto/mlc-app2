@@ -94,7 +94,7 @@ export function App() {
     form: [route.edit ? 'Edit member' : 'Add member', ''], messages: ['Messages', ''], settings: ['Settings', ''], reports: ['Reports', ''], team: ['Team members', ''],
   };
   const [title, sub] = titles[route.screen];
-  const more = route.screen === 'detail' && member ? () => fb.sheet([
+  const more = app.isViewer ? null : route.screen === 'detail' && member ? () => fb.sheet([
     { icon: 'edit', label: 'Edit member', onClick: () => nav.go('form', { sel: member.id, edit: true }) },
     ...(app.isAdmin ? [{ icon: 'trash' as IconName, label: 'Delete member', danger: true, onClick: async () => { if (await fb.confirm({ title: `Delete ${member.name}?`, body: 'This removes the member for the whole team.', ok: 'Delete', danger: true })) { store.deleteMember(member.id); store.log('member_delete', 1, { member_id: member.id, ward: member.ward }); nav.back(); } } }] : []),
   ], member.name) : route.screen === 'ward' ? () => fb.sheet([{ icon: 'plus', label: 'Add member to this ward', onClick: () => nav.go('form', { ward: route.ward }) }]) : null;
@@ -105,19 +105,19 @@ export function App() {
     case 'ward': body = <MemberList key={'w' + route.ward} ward={route.ward} filter={filter} setFilter={setFilter} c={contact} />; break;
     case 'all': body = <MemberList key="all" ward="" filter={filter} setFilter={setFilter} c={contact} />; break;
     case 'detail': body = <MemberDetail id={route.sel} c={contact} />; break;
-    case 'form': body = <MemberForm key={route.sel || 'new'} editId={route.edit ? route.sel : ''} ward={route.ward} />; break;
-    case 'messages': body = <Messages />; break;
+    case 'form': body = app.isViewer ? null : <MemberForm key={route.sel || 'new'} editId={route.edit ? route.sel : ''} ward={route.ward} />; break;
+    case 'messages': body = app.isViewer ? null : <Messages />; break;
     case 'reports': body = app.isAdmin ? <Reports /> : null; break;
     case 'team': body = app.isAdmin ? <TeamAdmin /> : null; break;
     default: body = <Settings />;
   }
-  const tabs: [Tab, IconName, string][] = [['home', 'home', 'Home'], ['all', 'users', 'Members'], ['messages', 'msg', 'Messages'], ['settings', 'gear', 'Settings']];
+  const tabs: [Tab, IconName, string][] = [['home', 'home', 'Home'], ['all', 'users', 'Members'], ...(app.isViewer ? [] : [['messages', 'msg', 'Messages'] as [Tab, IconName, string]]), ['settings', 'gear', 'Settings']];
   const NavBtn = ([t, i, l]: [Tab, IconName, string]) => (
     <button key={t} className="nav__btn" aria-current={route.tab === t ? 'page' : undefined} onClick={() => nav.tab(t)}><span className="nav__pill"><Icon n={i} s={21} /></span>{l}</button>
   );
 
   return (
-    <div className="app">
+    <div className={'app' + (app.isViewer ? ' is-viewer' : '')}>
       <header ref={header} className="header">
         <div className="header__bar">
           {route.screen === 'home' && route.depth === 0
@@ -129,6 +129,7 @@ export function App() {
           {route.screen === 'home' && route.depth === 0 && <button className="me" aria-label="Settings" onClick={() => nav.tab('settings')}>{initials(app.name)}</button>}
         </div>
       </header>
+      {app.isViewer && <div className="banner banner--view" role="note"><Icon n="eye" s={16} />View-only · phone numbers hidden · nothing can be changed</div>}
       {data.message && <div className="banner" role="status"><Icon n="cloudOff" s={16} />{data.message}</div>}
       <main ref={page} key={route.screen + route.ward + route.sel} className={'page' + (route.anim ? ' anim-' + route.anim : '')} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>{body}</main>
       {route.screen !== 'detail' && route.screen !== 'form' && <nav className="nav" aria-label="Main">

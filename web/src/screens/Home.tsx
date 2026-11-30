@@ -78,7 +78,7 @@ export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void;
             </button>
           )}
           {!app.common && !app.register && (
-            <button className="nudge" onClick={() => nav.tab('messages')}>
+            <button className="nudge viewer-hide" onClick={() => nav.tab('messages')}>
               <span className="nudge__icon"><Icon n="msg" s={20} /></span><span><b>Set up your messages</b><span className="faint">Write the thank-you and “please register” messages first</span></span><Icon n="fwd" s={18} />
             </button>
           )}

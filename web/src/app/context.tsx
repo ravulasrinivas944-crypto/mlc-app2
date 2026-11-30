@@ -14,6 +14,8 @@ const ls = {
 interface AppCtx {
   session: Session | null | undefined;
   uid: string; email: string; name: string; isAdmin: boolean;
+  /** view-only login: can browse, cannot change anything; phone numbers arrive masked */
+  isViewer: boolean;
   common: string; register: string; photo: string; regPhoto: string;
   setCommon: (t: string) => void; setRegister: (t: string) => void; setPhoto: (d: string) => void; setRegPhoto: (d: string) => void;
 }
@@ -26,6 +28,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [common, setCommonS] = useState(''); const [register, setRegisterS] = useState('');
   const [photo, setPhotoS] = useState(() => ls.get('mlc_photo_v1') || '');
   const [regPhoto, setRegPhotoS] = useState(() => ls.get('mlc_photo_reg_v1') || '');
+  const [isViewer, setViewer] = useState(false);
 
   // Supabase repeats SIGNED_IN whenever it re-checks the session (focus, token refresh), so a sign-in is
   // logged only on a real change from signed out to signed in, once the store knows the user.
@@ -44,8 +47,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!uid) return;
-    store.start({ id: uid, email });
-    if (signInPending.current) { signInPending.current = false; store.log('sign_in'); }
+    let gone = false;
+    // view-only? (the server decides; the last answer is kept on the phone for offline starts)
+    const vKey = 'mlc_viewer_' + uid;
+    (async () => {
+      let viewer = ls.get(vKey) === '1';
+      try {
+        const { data, error } = await sb.from('app_viewers').select('email').limit(1);
+        if (!error) { viewer = !!data?.length; ls.set(vKey, viewer ? '1' : null); }
+      } catch { /* offline: keep the saved answer */ }
+      if (gone) return;
+      setViewer(viewer);
+      await store.start({ id: uid, email, viewer });
+      if (signInPending.current) { signInPending.current = false; store.log('sign_in'); }
+    })();
     // Messages: phone copy first, then the saved copy from the server (same keys as the old app)
     const read = (k: string) => { try { const v = JSON.parse(ls.get(k) || 'null'); return v && typeof v.text === 'string' ? (v.saved === false ? '' : v.text) : null; } catch { return null; } };
     const c = read('mlc_msg_v2_' + uid); if (c !== null) setCommonS(c);
@@ -59,10 +74,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         else { setRegisterS(t); ls.set('mlc_regmsg_v1_' + uid, JSON.stringify({ text: t, saved: !!t })); }
       }
     });
+    return () => { gone = true; };
   }, [uid, email]);
 
   const value = useMemo<AppCtx>(() => ({
-    session, uid, email, isAdmin: email === ADMIN_EMAIL,
+    session, uid, email, isAdmin: email === ADMIN_EMAIL && !isViewer, isViewer,
     // name set by the admin in Team members; otherwise the first word of the email
     name: String(session?.user.user_metadata?.name || '').trim() || shortName(email).split(' ')[0],
     common, register, photo, regPhoto,
@@ -70,7 +86,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRegister: (t) => { setRegisterS(t); const v = { text: t, saved: !!t }; ls.set('mlc_regmsg_v1_' + uid, JSON.stringify(v)); store.saveSetting('register_message_' + uid, v); },
     setPhoto: (d) => { setPhotoS(d); ls.set('mlc_photo_v1', d); },
     setRegPhoto: (d) => { setRegPhotoS(d); ls.set('mlc_photo_reg_v1', d); },
-  }), [session, uid, email, common, register, photo, regPhoto]);
+  }), [session, uid, email, isViewer, common, register, photo, regPhoto]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
