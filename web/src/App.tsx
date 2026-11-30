@@ -131,11 +131,11 @@ export function App() {
       </header>
       {data.message && <div className="banner" role="status"><Icon n="cloudOff" s={16} />{data.message}</div>}
       <main ref={page} key={route.screen + route.ward + route.sel} className={'page' + (route.anim ? ' anim-' + route.anim : '')} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>{body}</main>
-      <nav className="nav" aria-label="Main">
+      {route.screen !== 'detail' && route.screen !== 'form' && <nav className="nav" aria-label="Main">
         {tabs.slice(0, 2).map(NavBtn)}
         <button className="nav__add" aria-label="Add new member" onClick={() => nav.go('form', { ward: route.screen === 'ward' ? route.ward : '' })}><Icon n="plus" s={26} w={2.4} /></button>
         {tabs.slice(2).map(NavBtn)}
-      </nav>
+      </nav>}
       {splashEl}
     </div>
   );
