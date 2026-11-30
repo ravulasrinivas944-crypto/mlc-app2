@@ -1,0 +1,79 @@
+/* Design tokens. Brand magenta is an accent; neutrals carry the layout; green/orange mean status only. */
+:root {
+  --font: 'Inter Variable', 'Noto Sans Telugu', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --brand-800: #6e0040;
+  --brand-700: #8f004d;
+  --brand-600: #b0005e;
+  --brand-500: #d4006e;
+  --brand-100: #fce7f3;
+  --brand-50: #fdf2f8;
+  --plum: #6b1fa3;
+  --gold: #e9c46a;
+  --gold-2: #f6e2a8;
+  --grad: linear-gradient(135deg, #e0127a 0%, #b0005e 45%, #6b1fa3 100%);
+
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #f2f2f5;
+  --surface-3: #eaeaef;
+  --border: rgba(17, 17, 26, 0.08);
+  --border-strong: rgba(17, 17, 26, 0.14);
+  --text: #0f0f14;
+  --text-2: #55555f;
+  --text-3: #8d8d97;
+
+  --ok: #15803d;
+  --ok-bg: #e9f8ef;
+  --warn: #c2410c;
+  --warn-bg: #fff2ea;
+  --danger: #dc2626;
+  --danger-bg: #fef1f1;
+  --whatsapp: #16a34a;
+
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 28px;
+  --r-full: 999px;
+
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px;
+  --t-xs: 12px; --t-sm: 13px; --t-md: 15px; --t-lg: 17px; --t-xl: 20px; --t-2xl: 26px; --t-3xl: 34px;
+
+  --shadow-1: 0 1px 1px rgba(16, 12, 24, 0.03), 0 2px 6px rgba(16, 12, 24, 0.04);
+  --shadow-2: 0 1px 1px rgba(16, 12, 24, 0.03), 0 4px 10px rgba(16, 12, 24, 0.04), 0 16px 36px -14px rgba(40, 10, 50, 0.16);
+  --shadow-3: 0 24px 64px -12px rgba(20, 8, 30, 0.35);
+  --glow: 0 10px 30px -6px rgba(176, 0, 94, 0.45);
+
+  --tap: 44px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --brand-100: #3a0b25;
+    --brand-50: #26091a;
+    --bg: #0b0b0f;
+    --surface: #141419;
+    --surface-2: #1c1c23;
+    --surface-3: #24242c;
+    --border: rgba(255, 255, 255, 0.07);
+    --border-strong: rgba(255, 255, 255, 0.13);
+    --text: #f5f5f7;
+    --text-2: #b3b3bd;
+    --text-3: #7a7a85;
+    --ok: #4ade80;
+    --ok-bg: #0e2618;
+    --warn: #fb923c;
+    --warn-bg: #2a170b;
+    --danger: #f87171;
+    --danger-bg: #2a1111;
+    --shadow-1: 0 0 0 1px var(--border);
+    --shadow-2: 0 0 0 1px var(--border), 0 16px 36px -14px rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+  }
+}

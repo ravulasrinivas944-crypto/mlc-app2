@@ -1,0 +1,22 @@
+# MLC Ward-wise List – app v2
+
+Vite + React + TypeScript rebuild of the app in the repo root.
+
+- `npm run demo` – run locally with an in-memory demo backend (no real data, signed in as admin)
+- `npm test` – unit and sync tests (search, families, UUID ids, delta sync, offline queue)
+- `npm run build` – production build to `dist/` (published at `/next/` by the Pages workflow)
+
+## How sync works (`src/sync/store.ts`)
+- Opens instantly from the copy saved on the phone (IndexedDB `mlc-v2`).
+- Downloads only members changed since the last sync, using a `(updated_at, id)` cursor, plus removals from
+  `member_deletions`. Full download on first use or when the saved copy is older than 3 days.
+  Needs `supabase/sync-v2.sql`; without it the app falls back to a full download.
+- Edits show immediately and go into an outbox saved on the phone; the outbox is sent in order when online.
+
+## Structure
+- `src/lib` – types, text/phone helpers, search, families, CSV
+- `src/sync` – IndexedDB, sync engine, merge/outbox helpers
+- `src/nav` – history-based navigation (Android back, gestures)
+- `src/ui` – design-system parts: icons, badges, skeletons, dialogs/sheets/toasts
+- `src/screens` – Home, lists, member page, form, messages, settings, reports, team admin
+- `src/styles/tokens.css` – colours, type scale, spacing, radius, dark mode
