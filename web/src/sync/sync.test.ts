@@ -114,4 +114,22 @@ describe('sync engine', () => {
     expect(s.state.pending).toBe(0);
     s.stop();
   });
+
+  it('view-only login reads the masked view and never sends changes', async () => {
+    db.members_masked = db.members.map((r) => ({ ...r, phone: '98••••••07' }));
+    const s = new Store(); await s.start({ id: 'viewer-' + Math.random(), email: 'brs@gmail.com', viewer: true });
+    expect(s.state.members).toHaveLength(2500);
+    expect(calls.some((c) => c.table === 'members')).toBe(false); // never touches the real table
+    calls.length = 0;
+    const m = s.state.members[0];
+    s.updateMember(m.id, { status: 'registered' });
+    s.recordContact('call', m);
+    s.deleteMember(m.id);
+    s.saveSetting('x', { a: 1 });
+    await wait();
+    expect(s.state.pending).toBe(0);
+    expect(calls.filter((c) => c.op !== 'select')).toHaveLength(0);
+    expect(s.state.byId.get(m.id)?.status).toBe(m.status);
+    s.stop();
+  });
 });

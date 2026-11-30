@@ -78,7 +78,7 @@ export function MemberDetail({ id, c }: { id: string; c: ContactApi }) {
             </button>
           ))}
           {pendingFamily.length > 0 && (
-            <button className="btn btn--secondary btn--block" style={{ marginTop: 10 }} onClick={() => { pendingFamily.forEach((x) => store.recordContact('call', x, { family: true })); fb.toast(`Marked ${pendingFamily.length} more as contacted.`); }}>
+            <button className="btn btn--secondary btn--block viewer-hide" style={{ marginTop: 10 }} onClick={() => { pendingFamily.forEach((x) => store.recordContact('call', x, { family: true })); fb.toast(`Marked ${pendingFamily.length} more as contacted.`); }}>
               <Icon n="users" s={16} />Spoke to the family: mark {pendingFamily.length} more as contacted
             </button>
           )}
@@ -119,7 +119,7 @@ function Polling({ m }: { m: Member }) {
   };
   return (
     <section className="card">
-      <h3 className="section-title" style={{ marginTop: 0 }}><span>Polling station</span>{has && !edit && <button className="btn btn--ghost" onClick={() => setEdit(true)}>Edit</button>}</h3>
+      <h3 className="section-title" style={{ marginTop: 0 }}><span>Polling station</span>{has && !edit && <button className="btn btn--ghost viewer-hide" onClick={() => setEdit(true)}>Edit</button>}</h3>
       {edit ? (
         <div className="stack">
           <div className="row" style={{ flexWrap: 'nowrap' }}>
@@ -135,7 +135,8 @@ function Polling({ m }: { m: Member }) {
           <div className="wide"><small>Polling station</small><b>{m.psName || '—'}</b></div>
         </div>
       ) : (
-        <button className="dashed" onClick={() => setEdit(true)}><Icon n="plus" s={18} /><span><b>Add polling station details</b>Ask on the call and add here.</span></button>
+        <><p className="muted viewer-only" style={{ margin: 0 }}>Not added yet.</p>
+        <button className="dashed viewer-hide" onClick={() => setEdit(true)}><Icon n="plus" s={18} /><span><b>Add polling station details</b>Ask on the call and add here.</span></button></>
       )}
     </section>
   );

@@ -49,9 +49,14 @@ export class Store {
   }
 
   /* ---------- start / stop ---------- */
-  async start(user: { id: string; email: string }) {
-    if (this.user && this.user.id === user.id) return;
+  /** View-only logins read the server's masked view (no real phone numbers) and never send changes. */
+  private viewer = false;
+  private get membersTable() { return this.viewer ? 'members_masked' : 'members'; }
+
+  async start(user: { id: string; email: string; viewer?: boolean }) {
+    if (this.user && this.user.id === user.id && this.viewer === !!user.viewer) return;
     this.stop();
+    this.viewer = !!user.viewer;
     this.user = { id: user.id, email: user.email.toLowerCase() };
     const [rows, meta, team, outbox] = await Promise.all([
       idbGet<MemberRow[]>('members:' + user.id), idbGet<{ cursor: string; delCursor: string; teamCursor: string; lastFull: string; lastSync: string }>('meta:' + user.id),
@@ -102,7 +107,7 @@ export class Store {
     const byId = new Map<string, Member>();
     let cursor = '';
     for (let from = 0; ; from += PAGE) {
-      const { data, error } = await sb.from('members').select('*').order('id').range(from, from + PAGE - 1);
+      const { data, error } = await sb.from(this.membersTable).select('*').order('id').range(from, from + PAGE - 1);
       if (error) throw error;
       mergeRows(byId, data as MemberRow[], ''); cursor = advanceCursor(cursor, data as MemberRow[]);
       if (!data || data.length < PAGE) break;
@@ -118,7 +123,7 @@ export class Store {
     const byId = new Map(this.state.byId);
     let cursor = this.cursor, changed = 0;
     for (;;) { // keyset paging: each page starts after the last row of the previous one
-      const { data, error } = await sb.from('members').select('*').or(afterCursor(cursor)).order('updated_at').order('id').limit(PAGE);
+      const { data, error } = await sb.from(this.membersTable).select('*').or(afterCursor(cursor)).order('updated_at').order('id').limit(PAGE);
       if (error) throw error;
       mergeRows(byId, data as MemberRow[], ''); cursor = advanceCursor(cursor, data as MemberRow[]); changed += data.length;
       if (!data || data.length < PAGE) break;
@@ -190,6 +195,7 @@ export class Store {
     }
   }
   private push(op: Op) {
+    if (this.viewer && !(op.k === 'activity' && op.row.action === 'sign_in')) return; // view-only: nothing is sent
     this.outbox = enqueue(this.outbox, op);
     this.set({ pending: this.outbox.length });
     this.scheduleSave();
@@ -198,11 +204,13 @@ export class Store {
   private now = () => new Date().toISOString();
 
   updateMember(id: string, patch: Partial<Member>) {
+    if (this.viewer) return;
     const m = this.state.byId.get(id); if (!m) return;
     const byId = new Map(this.state.byId); byId.set(id, { ...m, ...patch }); this.publish(byId);
     this.push({ opId: uuid(), k: 'member.update', id, row: toRow(patch), t: this.now() });
   }
   updateMany(ids: string[], patch: Partial<Member>) {
+    if (this.viewer) return;
     const byId = new Map(this.state.byId);
     for (const id of ids) { const m = byId.get(id); if (m) { byId.set(id, { ...m, ...patch }); this.outbox = enqueue(this.outbox, { opId: uuid(), k: 'member.update', id, row: toRow(patch), t: this.now() }); } }
     this.publish(byId); this.set({ pending: this.outbox.length }); this.flush();
@@ -214,6 +222,7 @@ export class Store {
     return full;
   }
   deleteMember(id: string) {
+    if (this.viewer) return;
     const byId = new Map(this.state.byId); byId.delete(id); this.publish(byId);
     this.push({ opId: uuid(), k: 'member.delete', id, t: this.now() });
   }
@@ -223,7 +232,7 @@ export class Store {
     this.push({ opId: uuid(), k: 'activity', row: { user_id: this.user.id, user_email: this.user.email, action, record_count: Math.min(500, Math.max(1, count)), ...extra }, t: this.now() });
   }
   recordContact(action: ContactAction, m: Member, opts: { family?: boolean } = {}) {
-    if (!this.user) return;
+    if (!this.user || this.viewer) return;
     const at = this.now();
     this.set({ team: addTeamContact({ ...this.state.team }, { member_id: m.id, user_email: this.user.email, action: 'contact_' + action, created_at: at, detail: opts.family ? 'family' : '' }) });
     this.log('contact_' + action, 1, { member_id: m.id, ward: m.ward, ...(opts.family ? { detail: 'family' } : {}) });
@@ -277,7 +286,7 @@ export class Store {
     }
   }
   private async refetch(id: string) {
-    const { data } = await sb.from('members').select('*').eq('id', id).maybeSingle();
+    const { data } = await sb.from(this.membersTable).select('*').eq('id', id).maybeSingle();
     const byId = new Map(this.state.byId);
     if (data) mergeRows(byId, [data as MemberRow], ''); else byId.delete(id);
     this.publish(byId);
@@ -285,6 +294,7 @@ export class Store {
 
   /** Bulk import (online only): inserts new rows in chunks and returns how many were added. */
   async importRows(rows: Partial<Member>[], progress: (n: number) => void) {
+    if (this.viewer) throw new Error('View-only access');
     let done = 0;
     for (let i = 0; i < rows.length; i += 500) {
       const chunk = rows.slice(i, i + 500).map((m) => ({ ...toRow({ ...m, id: uuid() }), updated_at: this.now() }));

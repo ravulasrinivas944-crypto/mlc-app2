@@ -20,6 +20,11 @@ const activity: Row[] = Array.from({ length: 160 }, (_, i) => ({
 }));
 const db: Record<string, Row[]> = { members, member_deletions: [], tester_activity: activity, app_settings: [] };
 (window as any).__demoDb = db;
+// ?viewer: sign in as a view-only login (reads the masked view, like the real server)
+const asViewer = location.search.includes('viewer');
+db.app_viewers = asViewer ? [{ email: 'brs@gmail.com' }] : [];
+const maskPhone = (p: string) => (p ? p.slice(0, 2) + '•'.repeat(Math.max(p.length - 4, 0)) + p.slice(-2) : p);
+Object.defineProperty(db, 'members_masked', { get: () => (asViewer ? members.map((r) => ({ ...r, phone: maskPhone(String(r.phone || '')) })) : []) });
 
 class Q {
   f: ((r: Row) => boolean)[] = []; op = 'select'; payload: any = null; one = false; rng: [number, number] | null = null; sorts: [string, boolean][] = [];
@@ -53,7 +58,7 @@ class Q {
   }
   then(res: any, rej: any) { return new Promise((r) => setTimeout(r, 120)).then(() => this.run()).then(res, rej); }
 }
-const session = { user: { id: 'demo-admin', email: 'ravulasrinivas994@gmail.com', user_metadata: { name: 'Srinivas' } } };
+const session = asViewer ? { user: { id: 'demo-viewer', email: 'brs@gmail.com', user_metadata: { name: 'Guest' } } } : { user: { id: 'demo-admin', email: 'ravulasrinivas994@gmail.com', user_metadata: { name: 'Srinivas' } } };
 const team = [{ id: 'demo-admin', email: 'ravulasrinivas994@gmail.com', name: 'Srinivas', last_sign_in_at: new Date().toISOString(), disabled: false, admin: true },
   { id: 'u2', email: 'lakshmi99@example.test', name: 'Lakshmi', last_sign_in_at: new Date(now - 3600e3).toISOString(), disabled: false, admin: false }];
 

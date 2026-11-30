@@ -390,3 +390,11 @@ textarea.input { min-height: 160px; resize: vertical; line-height: 1.55; }
 
 /* narrow screens: SMS / Call become icon buttons, WhatsApp keeps its label */
 @media (max-width: 400px) { .sticky-actions .btn__text--opt { display: none; } }
+
+/* view-only logins: no editing or contact controls (the server blocks changes too) */
+.is-viewer .member__actions, .is-viewer .sticky-actions, .is-viewer .family-actions, .is-viewer .nav__add, .is-viewer .viewer-hide { display: none !important; }
+.is-viewer .status-seg { pointer-events: none; }
+.is-viewer .status-seg button:not([aria-pressed='true']) { opacity: 0.45; }
+.viewer-only { display: none; }
+.is-viewer .viewer-only { display: block; }
+.banner--view { background: var(--surface); color: var(--text-2); border: 1px solid var(--border); font-weight: 600; }
