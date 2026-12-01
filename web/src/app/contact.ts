@@ -1,6 +1,7 @@
 /* WhatsApp / SMS / Call. Not-registered members get the "please register" message and its photo. */
 import type { MouseEvent } from 'react';
-import { fillMessage, tenDigits, validPhone, waNumber } from '../lib/text';
+import { fillMessage, firstName, tenDigits, validPhone, waNumber } from '../lib/text';
+import { useFeedback } from '../ui/feedback';
 import type { Member } from '../lib/types';
 import { store } from '../sync/store';
 import { useApp } from './context';
@@ -12,8 +13,8 @@ const native = (): WaShare | null => {
   return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.WaShare ? c.Plugins.WaShare : null;
 };
 
-export function useContact(toast: (t: string, error?: boolean) => void) {
-  const app = useApp();
+export function useContact() {
+  const app = useApp(), fb = useFeedback();
   const textFor = (m: Member) => fillMessage(m.status === 'not_registered' ? app.register : app.common, m);
   const photoFor = (m: Member) => (m.status === 'not_registered' ? app.regPhoto : app.photo);
   const links = (m: Member) => {
@@ -22,27 +23,37 @@ export function useContact(toast: (t: string, error?: boolean) => void) {
       ? { wa: `https://wa.me/${waNumber(m.phone)}?text=${body}`, sms: `sms:${tenDigits(m.phone)}?body=${body}`, tel: `tel:${tenDigits(m.phone)}` }
       : null;
   };
-  async function whatsapp(e: MouseEvent, m: Member) {
-    store.recordContact('whatsapp', m);
-    const text = textFor(m), photo = photoFor(m), url = `https://wa.me/${waNumber(m.phone)}?text=${encodeURIComponent(text)}`;
+
+  /** Shares only the photo. WhatsApp has no official way to attach a photo to a given number, so this opens its
+      "Send to" list, where the voter whose chat was just opened is at the top. */
+  async function sendPhoto(m: Member, photo: string) {
     const nat = native();
-    if (nat) {
-      e.preventDefault();
-      try { await nat.send({ phone: waNumber(m.phone), text, image: photo ? photo.split(',')[1] : '', mime: 'image/jpeg' }); }
-      catch (x) {
-        if (String((x as Error)?.message || x).includes('WHATSAPP_NOT_INSTALLED')) { toast('WhatsApp is not installed on this phone.', true); return; }
-        window.open(url, '_blank', 'noopener');
-      }
-      return;
-    }
-    if (!photo) return; // the link opens WhatsApp with the text
-    e.preventDefault();
     try {
+      if (nat) { await nat.send({ phone: waNumber(m.phone), text: '', image: photo.split(',')[1] || '', mime: 'image/jpeg' }); return; }
       const b = await (await fetch(photo)).blob();
       const f = new File([b], 'photo.' + (b.type.split('/')[1] || 'jpg'), { type: b.type });
-      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text }); return; }
-    } catch { /* fall back to text only */ }
-    window.open(url, '_blank', 'noopener');
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
+      fb.toast('This phone cannot share photos from the browser. Use the app.', true);
+    } catch (x) {
+      if (String((x as Error)?.message || x).includes('WHATSAPP_NOT_INSTALLED')) fb.toast('WhatsApp is not installed on this phone.', true);
+    }
+  }
+
+  /** WhatsApp button: the link (wa.me, WhatsApp's official way) opens this voter's chat with the message typed in.
+      If the message has a photo, the app offers to send it when the person comes back from WhatsApp. */
+  function whatsapp(_e: MouseEvent, m: Member) {
+    store.recordContact('whatsapp', m);
+    const photo = photoFor(m);
+    if (!photo) return; // nothing else to do: the link itself opens the chat
+    const since = Date.now();
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', back);
+      if (Date.now() - since > 10 * 60 * 1000) return;
+      fb.sheet([{ icon: 'image', label: `Send the photo to ${firstName(m.name)}`, onClick: () => { void sendPhoto(m, photo); } }],
+        'Message sent? Send the photo too');
+    };
+    setTimeout(() => document.addEventListener('visibilitychange', back), 300);
   }
   return { links, whatsapp, sms: (m: Member) => store.recordContact('sms', m), call: (m: Member) => store.recordContact('call', m) };
 }
