@@ -21,7 +21,7 @@ type Cap = { Plugins?: { App?: { addListener: (e: string, f: () => void) => Prom
 
 export function App() {
   const app = useApp(), data = useData(), route = useNav(), fb = useFeedback();
-  const contact = useContact(fb.toast);
+  const contact = useContact();
   const [filter, setFilter] = useState('all');
   const searchRef = useRef<HTMLInputElement>(null);
   const page = useRef<HTMLElement>(null);
