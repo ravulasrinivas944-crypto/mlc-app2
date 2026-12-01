@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => ({
     { name: 'mlc-demo', enforce: 'pre' as const, resolveId(src: string) { return mode === 'demo' && /\/lib\/supabase$/.test(src) ? demoClient : null; } },
     react(),
   ],
-  build: { outDir: 'dist', sourcemap: true, chunkSizeWarningLimit: 900 },
+  // target: older Android phones' built-in browsers (newer syntax is converted)
+  build: { outDir: 'dist', sourcemap: true, chunkSizeWarningLimit: 900, target: ['es2019', 'chrome70'], cssTarget: 'chrome70' },
   test: { environment: 'jsdom', setupFiles: ['./src/test-setup.ts'] },
 }));

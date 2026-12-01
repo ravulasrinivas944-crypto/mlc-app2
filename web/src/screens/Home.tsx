@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useFeedback } from '../ui/feedback';
 import { useApp, useData } from '../app/context';
 import { searchList } from '../lib/search';
 import { fmt, relText, WARDS } from '../lib/text';
@@ -25,11 +26,16 @@ export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void;
   const loading = data.phase !== 'ready';
   const nMembers = useCountUp(data.members.length), nReg = useCountUp(c.regd), nNot = useCountUp(c.not), nTeam = useCountUp(Object.keys(data.team).length);
   const pct = data.members.length ? Math.round((c.regd * 100) / data.members.length) : 0;
+  const fb = useFeedback();
   const mic = () => {
-    const W = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
-    const R = W.SpeechRecognition || W.webkitSpeechRecognition;
-    if (!R) return;
-    const r = new R(); r.lang = 'en-IN'; r.onresult = (e) => setQ(e.results[0][0].transcript); r.start();
+    if (!Speech) return;
+    try {
+      const r = new Speech(); r.lang = 'en-IN';
+      r.onresult = (e) => setQ(e.results[0][0].transcript);
+      r.onerror = (e) => fb.toast(e.error === 'not-allowed' ? 'Allow microphone access to search by voice.' : 'Voice search did not work. Please type the name.', true);
+      r.start();
+      fb.toast('Listening… say the name');
+    } catch { fb.toast('Voice search is not available on this phone. Please type the name.', true); }
   };
 
   return (
@@ -55,7 +61,7 @@ export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void;
         </div>
       </section>
 
-      <SearchBox value={q} onChange={setQ} placeholder="Name, house no. or phone" inputRef={searchRef} onMic={mic} />
+      <SearchBox value={q} onChange={setQ} placeholder="Name, house no. or phone" inputRef={searchRef} onMic={Speech ? mic : undefined} />
 
       {q.trim() ? (
         hits.length ? (
@@ -104,4 +110,6 @@ export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void;
   );
 }
 
-interface SpeechRec { lang: string; onresult: (e: { results: { [k: number]: { [k: number]: { transcript: string } } } }) => void; start: () => void }
+interface SpeechRec { lang: string; onresult: (e: { results: { [k: number]: { [k: number]: { transcript: string } } } }) => void; onerror: (e: { error: string }) => void; start: () => void }
+/* Voice search only where the phone's browser supports it (the APK's built-in browser usually does not): no mic button otherwise */
+const Speech = ((w) => w.SpeechRecognition || w.webkitSpeechRecognition)(window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec });
