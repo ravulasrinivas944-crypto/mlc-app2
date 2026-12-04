@@ -70,7 +70,7 @@ export const sb: any = {
   functions: { invoke: async (_n: string, { body }: any) => {
     if (body.action === 'list') return { data: { users: team }, error: null };
     if (body.action === 'create') { team.push({ id: 'u' + team.length, email: body.email, name: body.name, last_sign_in_at: null as any, disabled: false, admin: false }); return { data: { ok: true }, error: null }; }
-    const u = team.find((x) => x.id === body.id); if (u && body.action !== 'password') u.disabled = body.action === 'disable';
+    const u = team.find((x) => x.id === body.id); if (u && body.action === 'rename') u.name = body.name; else if (u && body.action !== 'password') u.disabled = body.action === 'disable';
     return { data: { ok: true }, error: null };
   } },
 };

@@ -39,12 +39,32 @@ export function useContact() {
     }
   }
 
+  /** "Please register": the photo and the message go together in one send. WhatsApp opens its "Send to" list
+      with both attached and the person picks the voter there (only saved numbers are listed). If sharing
+      fails, the voter's chat opens with the message only. */
+  async function sendTogether(m: Member, photo: string) {
+    const text = textFor(m), nat = native();
+    fb.toast(`In WhatsApp, pick ${firstName(m.name)} (${tenDigits(m.phone)})`);
+    try {
+      if (nat) { await nat.send({ phone: waNumber(m.phone), text, image: photo.split(',')[1] || '', mime: 'image/jpeg' }); return; }
+      const b = await (await fetch(photo)).blob();
+      const f = new File([b], 'photo.' + (b.type.split('/')[1] || 'jpg'), { type: b.type });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text }); return; }
+    } catch (x) {
+      const msg = String((x as Error)?.message || x);
+      if (msg.includes('WHATSAPP_NOT_INSTALLED')) { fb.toast('WhatsApp is not installed on this phone.', true); return; }
+      if ((x as Error)?.name === 'AbortError') return; // closed the share list
+    }
+    const l = links(m); if (l) window.open(l.wa, '_blank', 'noopener');
+  }
+
   /** WhatsApp button: the link (wa.me, WhatsApp's official way) opens this voter's chat with the message typed in.
-      If the message has a photo, the app offers to send it when the person comes back from WhatsApp. */
-  function whatsapp(_e: MouseEvent, m: Member) {
+      The thank-you photo is offered when the person comes back from WhatsApp (the register photo goes with its message). */
+  function whatsapp(e: MouseEvent, m: Member) {
     store.recordContact('whatsapp', m);
     const photo = photoFor(m);
     if (!photo) return; // nothing else to do: the link itself opens the chat
+    if (m.status === 'not_registered') { e.preventDefault(); void sendTogether(m, photo); return; }
     const since = Date.now();
     const back = () => {
       if (document.visibilityState !== 'visible') return;
