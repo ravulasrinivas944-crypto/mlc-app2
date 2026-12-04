@@ -38,9 +38,9 @@ export function TeamAdmin() {
     try { await call({ action: 'create', ...v }); setMade(v); setF({ name: '', email: '', password: genPass() }); setShow(false); load(); } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   }
-  async function act(u: User, action: 'disable' | 'enable' | 'password', extra: Record<string, string> = {}) {
+  async function act(u: User, action: 'disable' | 'enable' | 'password' | 'rename', extra: Record<string, string> = {}) {
     setBusy(true);
-    try { await call({ action, id: u.id, ...extra }); fb.toast(`${u.name || u.email}: ${action === 'disable' ? 'disabled' : action === 'enable' ? 'enabled' : 'password changed'}.`); load(); return true; }
+    try { await call({ action, id: u.id, ...extra }); fb.toast(action === 'rename' ? `Name changed to ${extra.name}.` : `${u.name || u.email}: ${action === 'disable' ? 'disabled' : action === 'enable' ? 'enabled' : 'password changed'}.`); load(); return true; }
     catch (e) { fb.toast(`Could not update ${u.name || u.email}: ${(e as Error).message}`, true); return false; }
     finally { setBusy(false); }
   }
@@ -78,6 +78,7 @@ export function TeamAdmin() {
             <Avatar name={u.name || shortName(u.email)} size="sm" />
             <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block' }}>{u.name || shortName(u.email)}{u.admin ? ' · Admin' : ''}</b><span className="faint" style={{ display: 'block' }}>{u.email}</span><span className="faint">{u.disabled ? 'Disabled – cannot sign in' : u.last_sign_in_at ? 'Last sign-in ' + ago(u.last_sign_in_at) : 'Not signed in yet'}</span></span>
             {!u.admin && <button className="icon-btn" aria-label={'Options for ' + (u.name || u.email)} style={{ color: 'var(--text-2)' }} onClick={() => fb.sheet([
+              { icon: 'edit', label: 'Change name', onClick: async () => { const n = (await fb.prompt({ title: 'Change name', body: `Shown in the app and in reports for ${u.email}.`, label: 'Name', value: u.name || '' }) || '').trim(); if (!n || n === u.name) return; act(u, 'rename', { name: n }); } },
               { icon: 'edit', label: 'Set a new password', onClick: async () => { const pw = await fb.prompt({ title: 'New password', body: `For ${u.name || u.email}. At least 8 characters.`, label: 'Password', value: genPass() }); if (!pw) return; if (pw.length < 8) { fb.toast('Password must be at least 8 characters.', true); return; } if (await act(u, 'password', { password: pw })) setMade({ name: u.name, email: u.email, password: pw, reset: true }); } },
               u.disabled ? { icon: 'check', label: 'Enable sign-in', onClick: () => act(u, 'enable') }
                 : { icon: 'x', label: 'Disable sign-in', danger: true, onClick: async () => { if (await fb.confirm({ title: `Disable ${u.name || u.email}?`, body: 'They will not be able to sign in. Their past work stays in the reports. You can enable them again later.', ok: 'Disable', danger: true })) act(u, 'disable'); } },
