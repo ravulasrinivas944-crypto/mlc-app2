@@ -355,10 +355,14 @@ textarea.input { min-height: 160px; resize: vertical; line-height: 1.55; }
    and grid/flex items may shrink (min-width: 0), so nothing is pushed off screen on narrow phones or with
    Android's larger text setting. */
 :root { --gutter: clamp(10px, 3.6vw, 16px); }
-.page { padding-left: var(--gutter); padding-right: var(--gutter); }
-.chips { margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter); }
-.banner { margin-left: var(--gutter); margin-right: var(--gutter); }
-.header__bar { padding: 0 clamp(8px, 3vw, 12px); }
+@media (max-width: 899px) { /* phones only: computers keep their wider margins */
+  .page { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .chips { margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter); }
+  .banner { margin-left: var(--gutter); margin-right: var(--gutter); }
+  .header__bar { padding: 0 clamp(8px, 3vw, 12px); }
+  /* member and edit screens use the whole phone screen (their own buttons sit at the bottom) */
+  .app--no-nav .nav { display: none; }
+}
 
 @media (max-width: 899px) {
   .nav { width: calc(100% - 2 * clamp(6px, 3vw, 12px)); max-width: 536px; height: clamp(58px, 17vw, 68px); padding: 0 clamp(2px, 1.5vw, 6px); bottom: calc(clamp(6px, 3vw, 12px) + var(--safe-b)); }

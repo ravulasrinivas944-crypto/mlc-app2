@@ -13,6 +13,9 @@ const native = (): WaShare | null => {
   return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.WaShare ? c.Plugins.WaShare : null;
 };
 
+const RETURN_WINDOW_MS = 10 * 60 * 1000;
+let pendingBack: (() => void) | null = null;
+
 export function useContact() {
   const app = useApp(), fb = useFeedback();
   const textFor = (m: Member) => fillMessage(m.status === 'not_registered' ? app.register : app.common, m);
@@ -65,15 +68,24 @@ export function useContact() {
     const photo = photoFor(m);
     if (!photo) return; // nothing else to do: the link itself opens the chat
     if (m.status === 'not_registered') { e.preventDefault(); void sendTogether(m, photo); return; }
+    // Offer the photo only after a real trip to WhatsApp: the app must go to the background and come back
+    // within 10 minutes. Only the latest tap counts, so quick double taps never stack up two offers.
+    if (pendingBack) document.removeEventListener('visibilitychange', pendingBack);
     const since = Date.now();
+    let left = false;
     const back = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState === 'hidden') { left = true; return; }
+      if (!left) return;
       document.removeEventListener('visibilitychange', back);
-      if (Date.now() - since > 10 * 60 * 1000) return;
+      if (pendingBack === back) pendingBack = null;
+      if (Date.now() - since > RETURN_WINDOW_MS) return;
       fb.sheet([{ icon: 'image', label: `Send the photo to ${firstName(m.name)}`, onClick: () => { void sendPhoto(m, photo); } }],
         'Message sent? Send the photo too');
     };
-    setTimeout(() => document.addEventListener('visibilitychange', back), 300);
+    pendingBack = back;
+    document.addEventListener('visibilitychange', back);
+    // a tap that never opened WhatsApp is forgotten after the window too
+    setTimeout(() => { if (pendingBack === back && !left) { document.removeEventListener('visibilitychange', back); pendingBack = null; } }, RETURN_WINDOW_MS);
   }
   return { links, whatsapp, sms: (m: Member) => store.recordContact('sms', m), call: (m: Member) => store.recordContact('call', m) };
 }
