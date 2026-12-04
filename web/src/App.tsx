@@ -117,7 +117,7 @@ export function App() {
   );
 
   return (
-    <div className={'app' + (app.isViewer ? ' is-viewer' : '')}>
+    <div className={'app' + (app.isViewer ? ' is-viewer' : '') + (route.screen === 'detail' || route.screen === 'form' ? ' app--no-nav' : '')}>
       <header ref={header} className="header">
         <div className="header__bar">
           {route.screen === 'home' && route.depth === 0
@@ -132,11 +132,11 @@ export function App() {
       {app.isViewer && <div className="banner banner--view" role="note"><Icon n="eye" s={16} />View-only · phone numbers hidden · nothing can be changed</div>}
       {data.message && <div className="banner" role="status"><Icon n="cloudOff" s={16} />{data.message}</div>}
       <main ref={page} key={route.screen + route.ward + route.sel} className={'page' + (route.anim ? ' anim-' + route.anim : '')} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>{body}</main>
-      {route.screen !== 'detail' && route.screen !== 'form' && <nav className="nav" aria-label="Main">
+      <nav className="nav" aria-label="Main">
         {tabs.slice(0, 2).map(NavBtn)}
         <button className="nav__add" aria-label="Add new member" onClick={() => nav.go('form', { ward: route.screen === 'ward' ? route.ward : '' })}><Icon n="plus" s={26} w={2.4} /></button>
         {tabs.slice(2).map(NavBtn)}
-      </nav>}
+      </nav>
       {splashEl}
     </div>
   );
