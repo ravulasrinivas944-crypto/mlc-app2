@@ -52,7 +52,9 @@ select id, ward, name, rel_type, rel_name, house, street,
        village, age, review, updated_at, status, ps_no, ps_name, serial_no, family_tag
 from public.members
 where (select public.is_viewer());
-revoke all on public.members_masked from anon;
+-- read-only: Supabase gives new views full rights by default, and edits through this view would skip the
+-- members rules, so everything except reading is taken away
+revoke all on public.members_masked from anon, authenticated, public;
 grant select on public.members_masked to authenticated;
 
 -- the explore login
