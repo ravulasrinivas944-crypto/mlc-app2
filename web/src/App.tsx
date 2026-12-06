@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type TouchEvent } from 'react';
 import { useContact } from './app/contact';
-import { useApp, useData } from './app/context';
+import { useApp, useAreaData, useData } from './app/context';
+import { areaById } from './lib/areas';
+import { AreaPicker } from './screens/AreaPicker';
 import { fmt, initials, wardLabel } from './lib/text';
 import { nav, useNav, type Tab } from './nav/nav';
 import { MemberDetail } from './screens/MemberDetail';
@@ -20,7 +22,8 @@ import { Splash } from './ui/Splash';
 type Cap = { Plugins?: { App?: { addListener: (e: string, f: () => void) => Promise<{ remove: () => void }> | { remove: () => void }; exitApp?: () => void } } };
 
 export function App() {
-  const app = useApp(), data = useData(), route = useNav(), fb = useFeedback();
+  const app = useApp(), data = useData(), adata = useAreaData(), route = useNav(), fb = useFeedback();
+  const area = areaById(app.area);
   const contact = useContact();
   const [filter, setFilter] = useState('all');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -86,18 +89,20 @@ export function App() {
   const splashEl = splash !== 'off' ? <Splash leaving={splash === 'leaving'} /> : null;
   if (app.session === undefined) return splashEl || <div className="center-screen" />;
   if (!app.session) return <>{<Login />}{splashEl}</>;
+  // after login: pick the area first (saved on the phone; can be changed later from Home or Settings)
+  if (!app.area) return <div className="app app--no-nav"><main className="page"><AreaPicker /></main>{splashEl}</div>;
 
   const member = route.screen === 'detail' ? data.byId.get(route.sel) : undefined;
   const titles: Record<string, [string, string]> = {
-    home: ['MLC Connect', 'Nalgonda'], ward: [wardLabel(route.ward), fmt(data.members.filter((m) => m.ward === route.ward).length) + ' members'],
-    all: ['All members', fmt(data.members.length) + ' members'], detail: [member?.name || 'Member', member ? wardLabel(member.ward) : ''],
-    form: [route.edit ? 'Edit member' : 'Add member', ''], messages: ['Messages', ''], settings: ['Settings', ''], reports: ['Reports', ''], team: ['Team members', ''],
+    home: ['MLC Connect', area.short], ward: [wardLabel(route.ward), fmt(adata.members.filter((m) => m.ward === route.ward).length) + ' members'],
+    all: ['All members', fmt(adata.members.length) + ' members · ' + area.short], detail: [member?.name || 'Member', member ? wardLabel(member.ward) : ''],
+    form: [route.edit ? 'Edit member' : 'Add member', ''], messages: ['Messages', ''], settings: ['Settings', ''], reports: ['Reports', area.short], team: ['Team members', ''], area: ['Change area', ''],
   };
   const [title, sub] = titles[route.screen];
   const more = app.isViewer ? null : route.screen === 'detail' && member ? () => fb.sheet([
     { icon: 'edit', label: 'Edit member', onClick: () => nav.go('form', { sel: member.id, edit: true }) },
     ...(app.isAdmin ? [{ icon: 'trash' as IconName, label: 'Delete member', danger: true, onClick: async () => { if (await fb.confirm({ title: `Delete ${member.name}?`, body: 'This removes the member for the whole team.', ok: 'Delete', danger: true })) { store.deleteMember(member.id); store.log('member_delete', 1, { member_id: member.id, ward: member.ward }); nav.back(); } } }] : []),
-  ], member.name) : route.screen === 'ward' ? () => fb.sheet([{ icon: 'plus', label: 'Add member to this ward', onClick: () => nav.go('form', { ward: route.ward }) }]) : null;
+  ], member.name) : route.screen === 'ward' ? () => fb.sheet([{ icon: 'plus', label: 'Add member to ' + wardLabel(route.ward), onClick: () => nav.go('form', { ward: route.ward }) }]) : null;
 
   let body;
   switch (route.screen) {
@@ -109,6 +114,7 @@ export function App() {
     case 'messages': body = app.isViewer ? null : <Messages />; break;
     case 'reports': body = app.isAdmin ? <Reports /> : null; break;
     case 'team': body = app.isAdmin ? <TeamAdmin /> : null; break;
+    case 'area': body = <AreaPicker />; break;
     default: body = <Settings />;
   }
   const tabs: [Tab, IconName, string][] = [['home', 'home', 'Home'], ['all', 'users', 'Members'], ...(app.isViewer ? [] : [['messages', 'msg', 'Messages'] as [Tab, IconName, string]]), ['settings', 'gear', 'Settings']];
@@ -121,7 +127,7 @@ export function App() {
       <header ref={header} className="header">
         <div className="header__bar">
           {route.screen === 'home' && route.depth === 0
-            ? <div className="brandmark"><span className="brandmark__logo" aria-hidden="true">MLC</span><span><b>Connect</b><small>Nalgonda</small></span></div>
+            ? <div className="brandmark"><span className="brandmark__logo" aria-hidden="true">MLC</span><span><b>Connect</b><small>{area.short}</small></span></div>
             : <><button className="icon-btn icon-btn--soft" aria-label="Back" onClick={() => nav.back()}><Icon n="back" s={20} /></button>
               <div className="header__title"><b>{title}</b>{sub && <small>{sub}</small>}</div></>}
           {(data.pending > 0 || !data.online) && <span className={'sync-pill' + (data.online ? '' : ' sync-pill--off')} title="Changes are saved on this phone and sent when online"><Icon n={data.online ? 'cloud' : 'cloudOff'} s={14} />{data.online ? `Sending ${data.pending}` : data.pending ? `${data.pending} waiting` : 'Offline'}</span>}

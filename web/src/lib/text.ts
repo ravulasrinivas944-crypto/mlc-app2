@@ -2,7 +2,7 @@ import type { Member, MemberRow, Status } from './types';
 
 export const ADMIN_EMAIL = 'ravulasrinivas994@gmail.com';
 export const WARDS = Array.from({ length: 48 }, (_, i) => String(i + 1));
-export const wardLabel = (w: string) => (w === 'mixed' ? 'Mixed Data' : 'Ward ' + w);
+export const wardLabel = (w: string) => (w === 'mixed' ? 'Mixed Data' : /^\d+$/.test(w) ? 'Ward ' + w : w);
 export const RELS: Record<string, string> = { F: 'Father', H: 'Husband', M: 'Mother', W: 'Wife', O: 'Other' };
 export const STATUS: Record<Exclude<Status, ''>, { label: string }> = {
   not_registered: { label: 'Not registered' },

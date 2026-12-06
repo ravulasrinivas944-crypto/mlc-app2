@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useApp, useData } from '../app/context';
+import { useApp, useAreaData } from '../app/context';
 import { groupFamilies } from '../lib/families';
 import { searchList } from '../lib/search';
 import { fmt, STATUS, wardLabel } from '../lib/text';
@@ -16,7 +16,7 @@ export const listIdsRef: { current: string[] } = { current: [] };
 const memory: Record<string, { q: string; onlyNew: boolean; families: boolean; limit: number }> = {};
 
 export function MemberList({ ward, filter, setFilter, c }: { ward: string; filter: string; setFilter: (f: string) => void; c: ContactApi }) {
-  const data = useData(), app = useApp(), fb = useFeedback();
+  const data = useAreaData(), app = useApp(), fb = useFeedback();
   // remembered per list, so coming back from a member keeps the search, filters and scroll length
   const key = ward || 'all';
   const saved = (memory[key] ||= { q: '', onlyNew: false, families: false, limit: PAGE });

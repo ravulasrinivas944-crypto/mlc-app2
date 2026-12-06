@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useData } from '../app/context';
+import { useAreaData } from '../app/context';
 import { sb } from '../lib/supabase';
 import { fmt, shortName, STATUS, wardLabel } from '../lib/text';
 import type { ActivityRow } from '../lib/types';
@@ -17,7 +17,7 @@ const dateText = (t: number) => new Date(t).toLocaleDateString('en-IN', { day: '
 const LABELS: Record<string, string> = { sign_in: 'Signed in', member_add: 'Added member(s)', member_edit: 'Edited member', member_delete: 'Deleted member', contact_call: 'Call', contact_sms: 'SMS', contact_whatsapp: 'WhatsApp' };
 
 export function Reports() {
-  const data = useData();
+  const data = useAreaData();
   const [events, setEvents] = useState<ActivityRow[] | null>(null);
   const [err, setErr] = useState('');
   const [p, setP] = useState<Period>('today');
@@ -104,7 +104,7 @@ export function Reports() {
         )) : <p className="muted">No team activity in this period.</p>}
       </section>
       <section className="card stack">
-        <h3 className="section-title" style={{ margin: 0 }}>Not-registered follow-up by ward</h3>
+        <h3 className="section-title" style={{ margin: 0 }}>Not-registered follow-up by ward / village</h3>
         <p style={{ margin: 0 }}><b style={{ fontSize: 24 }}>{r.nrPct}%</b> <span className="muted">{fmt(r.nrR)} of {fmt(r.nrT)} contacted in the last 30 days</span></p>
         {r.wards.map((w) => (
           <div key={w.ward} className="ward-row"><span>{wardLabel(w.ward)}</span><span className="progress"><i className={w.pct < 35 ? 'is-low' : ''} style={{ width: w.pct + '%' }} /></span><span style={{ textAlign: 'right' }}><b>{w.pct}%</b><br /><span className="faint">{w.reached}/{w.total}</span></span></div>
