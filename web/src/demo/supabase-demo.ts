@@ -13,6 +13,8 @@ const members: Row[] = Array.from({ length: 420 }, (_, i) => ({
   age: String(25 + (i % 40)), review: i % 37 === 0 ? 'Maybe registered as ' + pick(first) + ' (PS 805, Sl 12)' : '', status: pick(['registered', 'not_registered', 'not_registered', '']),
   ps_no: i % 3 ? '' : String(793 + (i % 39)), ps_name: i % 3 ? '' : 'DVK Road, Nalgonda – St. Alphons High School, Room No.7', serial_no: i % 3 ? '' : String(1 + i), updated_at: new Date(now - 86400e3).toISOString(),
 }));
+// a few Thipparthy Mandal voters (wards are village names)
+['Thipparthy', 'Kesharajupally', 'Pajjur', 'Mamidala', 'Other villages'].forEach((v, k) => { for (let j = 0; j < 12; j++) members.push({ ...members[k * 12 + j], id: uuid(1000 + k * 12 + j), ward: v, village: v === 'Other villages' ? 'Kanagal' : v, house: `${k + 1}-${j + 3}` }); });
 const emails = ['lakshmi99@example.test', 'ramesh.k@example.test', 'ravulasrinivas994@gmail.com'];
 const activity: Row[] = Array.from({ length: 160 }, (_, i) => ({
   id: i + 1, user_email: pick(emails), user_id: 'u', action: pick(['contact_whatsapp', 'contact_whatsapp', 'contact_call', 'contact_sms']), record_count: 1,

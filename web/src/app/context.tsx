@@ -1,10 +1,19 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { sb } from '../lib/supabase';
+import { areaOf, type AreaId } from '../lib/areas';
 import { ADMIN_EMAIL, shortName } from '../lib/text';
 import { store } from '../sync/store';
 
 export const useData = () => useSyncExternalStore(store.subscribe, store.getSnapshot);
+
+/** The store's data with only the chosen area's members (the same list object until the data or area changes). */
+let cache: { src: unknown; area: string; members: ReturnType<typeof store.getSnapshot>['members'] } | null = null;
+export function useAreaData() {
+  const data = useData(), { area } = useApp();
+  if (!cache || cache.src !== data.members || cache.area !== area) cache = { src: data.members, area, members: data.members.filter((m) => areaOf(m.ward) === area) };
+  return { ...data, members: cache.members };
+}
 
 const ls = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -16,6 +25,8 @@ interface AppCtx {
   uid: string; email: string; name: string; isAdmin: boolean;
   /** view-only login: can browse, cannot change anything; phone numbers arrive masked */
   isViewer: boolean;
+  /** the area this phone works on ('' until the person picks one after login) */
+  area: AreaId | ''; setArea: (a: AreaId) => void;
   common: string; register: string; photo: string; regPhoto: string;
   setCommon: (t: string) => void; setRegister: (t: string) => void; setPhoto: (d: string) => void; setRegPhoto: (d: string) => void;
 }
@@ -29,6 +40,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [photo, setPhotoS] = useState(() => ls.get('mlc_photo_v1') || '');
   const [regPhoto, setRegPhotoS] = useState(() => ls.get('mlc_photo_reg_v1') || '');
   const [isViewer, setViewer] = useState(false);
+  const [area, setAreaS] = useState<AreaId | ''>(() => { const a = ls.get('mlc_area_v1'); return a === 'nalgonda' || a === 'thipparthy' ? a : ''; });
 
   // Supabase repeats SIGNED_IN whenever it re-checks the session (focus, token refresh), so a sign-in is
   // logged only on a real change from signed out to signed in, once the store knows the user.
@@ -79,6 +91,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppCtx>(() => ({
     session, uid, email, isAdmin: email === ADMIN_EMAIL && !isViewer, isViewer,
+    area, setArea: (a) => { setAreaS(a); ls.set('mlc_area_v1', a); },
     // name set by the admin in Team members; otherwise the first word of the email
     name: String(session?.user.user_metadata?.name || '').trim() || shortName(email).split(' ')[0],
     common, register, photo, regPhoto,
@@ -86,7 +99,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRegister: (t) => { setRegisterS(t); const v = { text: t, saved: !!t }; ls.set('mlc_regmsg_v1_' + uid, JSON.stringify(v)); store.saveSetting('register_message_' + uid, v); },
     setPhoto: (d) => { setPhotoS(d); ls.set('mlc_photo_v1', d); },
     setRegPhoto: (d) => { setRegPhotoS(d); ls.set('mlc_photo_reg_v1', d); },
-  }), [session, uid, email, isViewer, common, register, photo, regPhoto]);
+  }), [session, uid, email, isViewer, area, common, register, photo, regPhoto]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

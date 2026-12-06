@@ -2,7 +2,7 @@
    the back gesture, browser Back and the edge swipe all behave the same. Bottom tabs sit one step above Home. */
 import { useSyncExternalStore } from 'react';
 
-export type Screen = 'home' | 'ward' | 'all' | 'detail' | 'form' | 'messages' | 'settings' | 'reports' | 'team';
+export type Screen = 'home' | 'ward' | 'all' | 'detail' | 'form' | 'messages' | 'settings' | 'reports' | 'team' | 'area';
 export type Tab = 'home' | 'all' | 'messages' | 'settings' | 'reports' | 'team';
 export type Anim = '' | 'fwd' | 'back' | 'next' | 'prev' | 'fade';
 export interface Route { screen: Screen; ward: string; sel: string; edit: boolean; tab: Tab; depth: number }

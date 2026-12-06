@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useFeedback } from '../ui/feedback';
-import { useApp, useData } from '../app/context';
+import { useApp, useAreaData } from '../app/context';
+import { areaById } from '../lib/areas';
 import { searchList } from '../lib/search';
-import { fmt, relText, WARDS } from '../lib/text';
+import { fmt, relText, wardLabel } from '../lib/text';
 import { nav } from '../nav/nav';
 import { Icon } from '../ui/Icon';
 import { Avatar, Empty, Ring, SearchBox, Skeleton, StatusBadge, useCountUp, WardBadge } from '../ui/parts';
@@ -10,7 +11,7 @@ import { Avatar, Empty, Ring, SearchBox, Skeleton, StatusBadge, useCountUp, Ward
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
 export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void; searchRef: React.RefObject<HTMLInputElement> }) {
-  const data = useData(), app = useApp();
+  const data = useAreaData(), app = useApp(), area = areaById(app.area), villages = area.unit === 'Village';
   const [q, setQ] = useState('');
   const c = useMemo(() => {
     const total: Record<string, number> = {}, todo: Record<string, number> = {}, reg: Record<string, number> = {};
@@ -20,11 +21,12 @@ export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void;
       if (m.status === 'not_registered') { todo[m.ward] = (todo[m.ward] || 0) + 1; not++; }
       else if (m.status === 'registered') { reg[m.ward] = (reg[m.ward] || 0) + 1; regd++; }
     }
-    return { total, todo, reg, not, regd };
-  }, [data.members]);
+    const team = data.members.reduce((n, m) => n + (data.team[m.id]?.length ? 1 : 0), 0); // contacted, in this area
+    return { total, todo, reg, not, regd, team };
+  }, [data.members, data.team]);
   const hits = useMemo(() => (q.trim() ? searchList(data.members, q) : []), [data.members, q]);
   const loading = data.phase !== 'ready';
-  const nMembers = useCountUp(data.members.length), nReg = useCountUp(c.regd), nNot = useCountUp(c.not), nTeam = useCountUp(Object.keys(data.team).length);
+  const nMembers = useCountUp(data.members.length), nReg = useCountUp(c.regd), nNot = useCountUp(c.not), nTeam = useCountUp(c.team);
   const pct = data.members.length ? Math.round((c.regd * 100) / data.members.length) : 0;
   const fb = useFeedback();
   const mic = () => {
@@ -42,7 +44,8 @@ export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void;
     <div className="stack stagger" style={{ gap: 14 }}>
       <header className="greet">
         <p>{greeting()}, {app.name} 🙏</p>
-        <h1>Ward-wise outreach</h1>
+        <h1>{area.name}</h1>
+        <button className="area-switch" onClick={() => nav.go('area')}><Icon n="pin" s={14} />Change area</button>
       </header>
 
       <section className="hero" aria-label="Summary">
@@ -89,14 +92,14 @@ export function Home({ setFilter, searchRef }: { setFilter: (f: string) => void;
             </button>
           )}
           <div>
-            <h2 className="section-title"><span>Wards</span><span className="legend"><span><i style={{ background: 'var(--ok)' }} />registered</span><span><i style={{ background: 'var(--warn)' }} />to register</span></span></h2>
-            <div className="ward-grid">
-              {loading ? Array.from({ length: 16 }, (_, i) => <Skeleton key={i} h={92} r={20} />) : WARDS.concat('mixed').map((w) => {
+            <h2 className="section-title"><span>{area.unit}s</span><span className="legend"><span><i style={{ background: 'var(--ok)' }} />registered</span><span><i style={{ background: 'var(--warn)' }} />to register</span></span></h2>
+            <div className={'ward-grid' + (villages ? ' ward-grid--names' : '')}>
+              {loading ? Array.from({ length: 16 }, (_, i) => <Skeleton key={i} h={92} r={20} />) : area.units.map((w) => {
                 const total = c.total[w] || 0, reg = c.reg[w] || 0;
                 return (
-                  <button key={w} className="ward" onClick={() => nav.go('ward', { ward: w })} aria-label={`${w === 'mixed' ? 'Mixed data' : 'Ward ' + w}: ${total} members, ${reg} registered, ${c.todo[w] || 0} not registered`}>
+                  <button key={w} className="ward" onClick={() => nav.go('ward', { ward: w })} aria-label={`${wardLabel(w)}: ${total} members, ${reg} registered, ${c.todo[w] || 0} not registered`}>
                     {c.todo[w] > 0 && <span className="ward__todo">{c.todo[w]}</span>}
-                    <span className={'ward__no' + (w === 'mixed' ? ' ward__no--sm' : '')}>{w === 'mixed' ? 'Mixed' : w}</span>
+                    <span className={'ward__no' + (villages ? ' ward__no--name' : w === 'mixed' ? ' ward__no--sm' : '')}>{w === 'mixed' ? 'Mixed' : w}</span>
                     <span className="ward__label"><Icon n="users" s={12} w={2.2} />{fmt(total)}</span>
                     <span className="ward__bar"><i style={{ width: total ? (reg * 100) / total + '%' : 0 }} /></span>
                   </button>

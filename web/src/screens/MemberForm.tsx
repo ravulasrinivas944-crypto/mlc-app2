@@ -1,25 +1,28 @@
 import { useState } from 'react';
-import { useData } from '../app/context';
+import { useApp, useData } from '../app/context';
+import { areaById, areaOf } from '../lib/areas';
 import { sameMember } from '../lib/csv';
-import { RELS, STATUS, validPhone, WARDS, wardLabel } from '../lib/text';
+import { RELS, STATUS, validPhone, wardLabel } from '../lib/text';
 import type { Member, Status } from '../lib/types';
 import { nav } from '../nav/nav';
 import { store } from '../sync/store';
 import { useFeedback } from '../ui/feedback';
 
 type Draft = Omit<Member, 'id' | 'updatedAt'> & { id?: string };
-const blank = (ward: string): Draft => ({ ward, name: '', relType: 'F', relName: '', house: '', street: '', phone: '', village: 'Nalgonda', age: '', review: '', status: '', psNo: '', psName: '', serial: '' });
+const blank = (ward: string, village: string): Draft => ({ ward, name: '', relType: 'F', relName: '', house: '', street: '', phone: '', village, age: '', review: '', status: '', psNo: '', psName: '', serial: '' });
 
 export function MemberForm({ editId, ward }: { editId: string; ward: string }) {
-  const data = useData(), fb = useFeedback();
+  const data = useData(), app = useApp(), fb = useFeedback();
   const existing = editId ? data.byId.get(editId) : undefined;
-  const [f, setF] = useState<Draft>(() => (existing ? { ...existing } : blank(ward)));
+  // the ward list follows the member's area (a new member gets the area this phone works on)
+  const area = areaById(existing ? areaOf(existing.ward) : app.area);
+  const [f, setF] = useState<Draft>(() => (existing ? { ...existing } : blank(ward, area.unit === 'Ward' ? 'Nalgonda' : '')));
   const [err, setErr] = useState<Record<string, string>>({});
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   function submit() {
     const e: Record<string, string> = {};
-    if (!f.ward) e.ward = 'Choose a ward or Mixed Data.';
+    if (!f.ward) e.ward = area.unit === 'Ward' ? 'Choose a ward or Mixed Data.' : 'Choose a village.';
     if (!f.name.trim()) e.name = 'Enter the member name.';
     if (f.phone && !validPhone(f.phone)) e.phone = 'Enter a valid 10-digit mobile number starting with 6 to 9.';
     const m = { ...f, name: f.name.trim() };
@@ -36,7 +39,7 @@ export function MemberForm({ editId, ward }: { editId: string; ward: string }) {
   );
   return (
     <div className="stack card" style={{ gap: 14 }}>
-      {F({ label: 'Ward', k: 'ward', req: true, children: <select className="input" value={f.ward} onChange={set('ward')}><option value="">Select ward (1 – 48)</option>{WARDS.map((w) => <option key={w} value={w}>Ward {w}</option>)}<option value="mixed">Mixed Data</option></select> })}
+      {F({ label: area.unit, k: 'ward', req: true, children: <select className="input" value={f.ward} onChange={set('ward')}><option value="">{area.unit === 'Ward' ? 'Select ward (1 – 48)' : 'Select village'}</option>{area.units.map((w) => <option key={w} value={w}>{wardLabel(w)}</option>)}</select> })}
       {F({ label: 'Name', k: 'name', req: true, children: <input className="input" value={f.name} onChange={set('name')} placeholder="Member name" /> })}
       {F({ label: 'Voter status', k: 'status', children: <select className="input" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as Status })}><option value="">Unknown</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select> })}
       <div className="row" style={{ flexWrap: 'nowrap' }}>

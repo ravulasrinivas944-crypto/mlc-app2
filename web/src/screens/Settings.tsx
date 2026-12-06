@@ -3,6 +3,7 @@ import { useApp, useData } from '../app/context';
 import { duplicateIndex, HEADER_MAP, normStatus, parseCSV, toCSV } from '../lib/csv';
 import { sb } from '../lib/supabase';
 import { ADMIN_EMAIL, ago, fmt, WARDS, wardLabel } from '../lib/text';
+import { areaById, THIPPARTHY_VILLAGES } from '../lib/areas';
 import type { Member } from '../lib/types';
 import { nav } from '../nav/nav';
 import { store } from '../sync/store';
@@ -24,10 +25,12 @@ export function Settings() {
     for (const r of rows.slice(1)) {
       const m: Partial<Member> = { relType: 'F', relName: '', house: '', street: '', phone: '', village: '', ward: '', status: '', age: '', review: '', psNo: '', psName: '', serial: '' };
       head.forEach((k, j) => { if (k) (m as Record<string, string>)[k] = (r[j] || '').trim(); });
-      m.ward = /mixed/i.test(m.ward || '') ? 'mixed' : String(parseInt(m.ward || '', 10) || '');
+      // ward: a number, "mixed", or a Thipparthy village name (any capitals)
+      const vil = THIPPARTHY_VILLAGES.find((v) => v.toLowerCase() === (m.ward || '').trim().toLowerCase());
+      m.ward = vil || (/mixed/i.test(m.ward || '') ? 'mixed' : String(parseInt(m.ward || '', 10) || ''));
       m.phone = (m.phone || '').replace(/\D/g, '').slice(-10);
       m.status = normStatus(m.status || '');
-      if (!m.name || !(m.ward === 'mixed' || WARDS.includes(m.ward))) { bad++; continue; }
+      if (!m.name || !(vil || m.ward === 'mixed' || WARDS.includes(m.ward))) { bad++; continue; }
       const ex = ix.find(m);
       if (ex) { if (m.status && ex.status !== m.status) (statusUpd[m.status] ||= []).push(ex.id); else dup++; continue; }
       add.push(m); ix.add(m as Member);
@@ -47,7 +50,8 @@ export function Settings() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'mlc-members-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
-  const perWard = WARDS.concat('mixed').map((w) => { const l = data.members.filter((m) => m.ward === w); return { w, total: l.length, not: l.filter((m) => m.status === 'not_registered').length, reg: l.filter((m) => m.status === 'registered').length }; });
+  const area = areaById(app.area);
+  const perWard = area.units.map((w) => { const l = data.members.filter((m) => m.ward === w); return { w, total: l.length, not: l.filter((m) => m.status === 'not_registered').length, reg: l.filter((m) => m.status === 'registered').length }; });
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -75,13 +79,18 @@ export function Settings() {
       )}
 
       <section className="card stack">
+        <h3 className="h3">Area</h3>
+        <div className="row"><Icon n="pin" s={20} /><span className="grow">This phone works on <b>{area.name}</b></span><button className="btn btn--secondary" onClick={() => nav.go('area')}>Change</button></div>
+      </section>
+
+      <section className="card stack">
         <h3 className="h3">Account</h3>
         <p className="muted" style={{ margin: 0 }}>Signed in as {app.email}. Call/SMS/WhatsApp taps are shown to the team so nobody contacts the same person twice. Activity is visible to {ADMIN_EMAIL}. Passwords and message text are never recorded.</p>
         <button className="btn btn--danger" onClick={async () => { if (await fb.confirm({ title: 'Log out?', body: data.pending ? `${data.pending} changes have not been sent yet and will be lost.` : 'Members saved on this phone will be removed.', ok: 'Log out', danger: true })) { await store.signOutAndForget(); await sb.auth.signOut(); nav.back(); } }}><Icon n="logout" s={18} />Log out</button>
       </section>
 
       <section className="card">
-        <h3 className="h3" style={{ marginBottom: 8 }}>Members per ward</h3>
+        <h3 className="h3" style={{ marginBottom: 8 }}>Members per {area.unit.toLowerCase()} · {area.short}</h3>
         <div className="table-wrap"><table className="table"><thead><tr><th>Ward</th><th>Not reg.</th><th>Reg.</th><th>Total</th></tr></thead>
           <tbody>{perWard.map((r) => <tr key={r.w}><td>{wardLabel(r.w)}</td><td>{fmt(r.not)}</td><td>{fmt(r.reg)}</td><td>{fmt(r.total)}</td></tr>)}</tbody></table></div>
       </section>
