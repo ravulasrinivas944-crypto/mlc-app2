@@ -10,7 +10,7 @@ const demoClient = fileURLToPath(new URL('./src/demo/supabase-demo.ts', import.m
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [
-    { name: 'mlc-demo', enforce: 'pre' as const, resolveId(src: string) { return mode === 'demo' && /\/lib\/supabase$/.test(src) ? demoClient : null; } },
+    { name: 'mlc-demo', enforce: 'pre' as const, resolveId(src: string) { return mode === 'demo' && /(\/lib|^\.)\/supabase$/.test(src) ? demoClient : null; } },
     react(),
   ],
   // target: older Android phones' built-in browsers (newer syntax is converted)

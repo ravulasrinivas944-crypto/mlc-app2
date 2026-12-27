@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useApp, useData } from '../app/context';
 import { duplicateIndex, HEADER_MAP, normStatus, parseCSV, toCSV } from '../lib/csv';
-import { ADMIN_EMAIL, ago, fmt, WARDS, wardLabel } from '../lib/text';
+import { ADMIN_EMAIL, ago, fmt, initials, WARDS, wardLabel } from '../lib/text';
+import { importMla, readMlaCsv } from '../lib/mla';
 import { areaById, THIPPARTHY_VILLAGES } from '../lib/areas';
 import type { Member } from '../lib/types';
 import { nav } from '../nav/nav';
@@ -44,6 +45,15 @@ export function Settings() {
     } catch (e) { setInfo('Import stopped: ' + String((e as Error).message || e) + '. Rows imported before the error are saved.'); }
     setBusy(false);
   }
+  async function importMlaText(text: string) {
+    const d = readMlaCsv(text);
+    if (d.error || !d.voters.length) { setInfo(d.error || 'No voters found in this file.'); return; }
+    if (!(await fb.confirm({ title: 'Import MLA voters?', body: `${fmt(d.voters.length)} voters in ${fmt(d.parts.length)} booths.${d.bad ? ` ${fmt(d.bad)} rows cannot be read and will be skipped.` : ''} The MLC members are not changed.`, ok: 'Import' }))) return;
+    setBusy(true);
+    try { await importMla(d, (n) => setInfo(`Imported ${fmt(n)} of ${fmt(d.voters.length)} MLA voters… keep this screen open`)); setInfo(`Imported ${fmt(d.voters.length)} MLA voters in ${fmt(d.parts.length)} booths.`); }
+    catch (e) { setInfo('Import stopped: ' + String((e as Error).message || e) + '. Import the same file again to finish it.'); }
+    setBusy(false);
+  }
   function exportCSV() {
     const blob = new Blob([toCSV(data.members)], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'mlc-members-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
@@ -53,48 +63,49 @@ export function Settings() {
   const perWard = area.units.map((w) => { const l = data.members.filter((m) => m.ward === w); return { w, total: l.length, not: l.filter((m) => m.status === 'not_registered').length, reg: l.filter((m) => m.status === 'registered').length }; });
 
   return (
-    <div className="stack" style={{ gap: 16 }}>
-      <section className="card stack">
-        <h3 className="h3">Sync</h3>
-        <div className="row"><Icon n={data.online ? 'cloud' : 'cloudOff'} s={20} /><span className="grow">{data.online ? 'Online' : 'Offline – changes are saved on this phone and sent later'}</span></div>
-        <p className="muted" style={{ margin: 0 }}>
-          {fmt(data.members.length)} members on this phone{data.lastSync ? ` · updated ${ago(data.lastSync)}` : ''}{data.pending ? ` · ${data.pending} changes waiting to send` : ''}.
-        </p>
-        <button className="btn btn--secondary" disabled={data.syncing} onClick={() => store.sync()}><Icon n="cloud" s={18} />{data.syncing ? 'Updating…' : 'Update now'}</button>
+    <div className="stack">
+      <section className="card row" style={{ gap: 14, flexWrap: 'nowrap' }}>
+        <span className="avatar avatar--lg avatar--team" aria-hidden="true">{initials(app.name)}</span>
+        <div><h2 className="h3" style={{ fontSize: 22 }}>{app.name}</h2><p className="muted" style={{ overflowWrap: 'anywhere' }}>{app.email}</p></div>
       </section>
+
+      <h3 className="rows__title">This phone</h3>
+      <div className="card rows">
+        <button className="rowlink" onClick={() => nav.go('area')}><Icon n="pin" s={23} /><span><b>{area.name}</b><small>Change the area you work on</small></span><Icon n="fwd" s={18} /></button>
+        <button className="rowlink" disabled={data.syncing} onClick={() => store.sync()}>
+          <Icon n={data.online ? 'cloud' : 'cloudOff'} s={23} />
+          <span><b>{data.syncing ? 'Updating…' : data.online ? 'Update now' : 'No internet'}</b>
+            <small>{!data.online && 'Changes are saved on this phone and sent later. '}{data.pending ? `${data.pending} changes waiting to send. ` : ''}{fmt(data.members.length)} members{data.lastSync ? `, updated ${ago(data.lastSync)}` : ''}</small></span>
+        </button>
+      </div>
 
       {app.isAdmin && (
         <>
-          <button className="nudge" onClick={() => nav.tab('reports')}><span className="nudge__icon"><Icon n="chart" s={20} /></span><span><b>Reports & analytics</b><span className="faint">Daily report, team work, ward progress</span></span><Icon n="fwd" s={18} /></button>
-          <button className="nudge" onClick={() => nav.tab('team')}><span className="nudge__icon"><Icon n="users" s={20} /></span><span><b>Team members</b><span className="faint">Add people, reset passwords, disable access</span></span><Icon n="fwd" s={18} /></button>
-          <section className="card stack">
-            <h3 className="h3">Import & export</h3>
-            <p className="muted" style={{ margin: 0 }}>CSV columns: ward, name, relType, relName, house, street, phone, village, status, psNo, psName, serialNo. Members already in the app only get their status updated.</p>
-            <label className="btn btn--secondary" aria-disabled={busy}><Icon n="upload" s={18} />Import CSV file<input type="file" accept=".csv,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) f.text().then(importText); }} /></label>
-            <button className="btn btn--secondary" onClick={exportCSV}>Download all members (CSV)</button>
-            {info && <p className="muted" style={{ margin: 0 }}>{info}</p>}
-          </section>
+          <h3 className="rows__title">Admin</h3>
+          <div className="card rows">
+            <button className="rowlink" onClick={() => nav.tab('reports')}><Icon n="chart" s={23} /><span><b>Reports</b><small>Daily report, team work, ward progress</small></span><Icon n="fwd" s={18} /></button>
+            <button className="rowlink" onClick={() => nav.tab('team')}><Icon n="users" s={23} /><span><b>Team members</b><small>Add people, reset passwords, stop access</small></span><Icon n="fwd" s={18} /></button>
+            <button className="rowlink" onClick={exportCSV}><Icon n="download" s={23} /><span><b>Download all members</b><small>As a CSV file for Excel</small></span></button>
+            <label className="rowlink" aria-disabled={busy} style={{ cursor: 'pointer' }}><Icon n="upload" s={23} /><span><b>{busy ? 'Importing…' : 'Import MLC members'}</b><small>From a CSV file. Members already in the app only get their status updated.</small></span><input type="file" accept=".csv,text/csv" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) f.text().then(importText); }} /></label>
+            <label className="rowlink" aria-disabled={busy} style={{ cursor: 'pointer' }}><Icon n="ballot" s={23} /><span><b>Import MLA voters</b><small>The Assembly voter list, kept apart from the MLC members</small></span><input type="file" accept=".csv,text/csv" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) f.text().then(importMlaText); }} /></label>
+          </div>
+          {info && <p className="card" role="status">{info}</p>}
+          <details className="card"><summary>Column names for the import file</summary><p className="muted" style={{ marginTop: 8 }}>ward, name, relType, relName, house, street, phone, village, status, psNo, psName, serialNo</p></details>
         </>
       )}
 
-      <section className="card stack">
-        <h3 className="h3">Area</h3>
-        <div className="row"><Icon n="pin" s={20} /><span className="grow">This phone works on <b>{area.name}</b></span><button className="btn btn--secondary" onClick={() => nav.go('area')}>Change</button></div>
-      </section>
+      <div className="card rows">
+        <button className="rowlink rowlink--danger" onClick={async () => { if (await fb.confirm({ title: 'Log out?', body: data.pending ? `${data.pending} changes have not been sent yet and will be lost.` : 'Members saved on this phone will be removed.', ok: 'Log out', danger: true })) { await app.logOut(); nav.back(); } }}><Icon n="logout" s={23} /><span><b>Log out</b></span></button>
+      </div>
+      <p className="muted" style={{ margin: '0 4px' }}>Your calls, SMS and WhatsApp taps are shown to the team, so nobody contacts the same person twice. {ADMIN_EMAIL} can see the activity. Passwords and message text are never recorded.</p>
 
-      <section className="card stack">
-        <h3 className="h3">Account</h3>
-        <p className="muted" style={{ margin: 0 }}>Signed in as {app.email}. Call/SMS/WhatsApp taps are shown to the team so nobody contacts the same person twice. Activity is visible to {ADMIN_EMAIL}. Passwords and message text are never recorded.</p>
-        <button className="btn btn--danger" onClick={async () => { if (await fb.confirm({ title: 'Log out?', body: data.pending ? `${data.pending} changes have not been sent yet and will be lost.` : 'Members saved on this phone will be removed.', ok: 'Log out', danger: true })) { await app.logOut(); nav.back(); } }}><Icon n="logout" s={18} />Log out</button>
-      </section>
-
-      <section className="card">
-        <h3 className="h3" style={{ marginBottom: 8 }}>Members per {area.unit.toLowerCase()} · {area.short}</h3>
-        <div className="table-wrap"><table className="table"><thead><tr><th>Ward</th><th>Not reg.</th><th>Reg.</th><th>Total</th></tr></thead>
-          <tbody>{perWard.map((r) => <tr key={r.w}><td>{wardLabel(r.w)}</td><td>{fmt(r.not)}</td><td>{fmt(r.reg)}</td><td>{fmt(r.total)}</td></tr>)}</tbody></table></div>
-      </section>
       <details className="card">
-        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>About & photo credits</summary>
+        <summary>Members in each {area.unit.toLowerCase()} of {area.short}</summary>
+        <div className="table-wrap"><table className="table"><thead><tr><th>{area.unit}</th><th>Not reg.</th><th>Reg.</th><th>Total</th></tr></thead>
+          <tbody>{perWard.map((r) => <tr key={r.w}><td>{wardLabel(r.w)}</td><td>{fmt(r.not)}</td><td>{fmt(r.reg)}</td><td>{fmt(r.total)}</td></tr>)}</tbody></table></div>
+      </details>
+      <details className="card">
+        <summary>About and photo credits</summary>
         <ul className="muted" style={{ margin: '10px 0 0', paddingLeft: 18, lineHeight: 1.7 }}>
           <li>Kakatiya Kala Thoranam, Warangal: Kavali Chandrakanth KCK, <a href="https://commons.wikimedia.org/wiki/File:Front_View_of_Kakatiya_Kala_Toranam_at_Warangal_Fort.jpg" target="_blank" rel="noopener">CC BY-SA 4.0</a></li>
           <li>Khammam Fort entrance: iMahesh, <a href="https://commons.wikimedia.org/wiki/File:Entrance_arch_of_Khammam_fort.jpg" target="_blank" rel="noopener">CC BY-SA 4.0</a></li>

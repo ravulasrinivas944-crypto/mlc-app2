@@ -3,13 +3,9 @@ import { ago, initials, shortName, STATUS, wardLabel } from '../lib/text';
 import type { Member, Status, TeamContact } from '../lib/types';
 import { Icon, type IconName } from './Icon';
 
-const AV = ['#7C3AED', '#DB2777', '#0E7490', '#C2410C', '#15803D', '#4F46E5', '#A21CAF', '#0F766E', '#B91C1C', '#1D4ED8'];
-const avColor = (n: string) => { let h = 0; for (const c of n || '') h = (h * 31 + c.charCodeAt(0)) | 0; return AV[Math.abs(h) % AV.length]; };
-
-export const Avatar = ({ name, size, status }: { name: string; size?: 'sm' | 'lg'; status?: Status }) => (
-  <span className={'avatar' + (size ? ' avatar--' + size : '')} style={{ background: `linear-gradient(145deg, ${avColor(name)}, color-mix(in srgb, ${avColor(name)} 70%, #000))` }} aria-hidden="true">
-    {initials(name)}{status && size !== 'lg' ? <i className={'avatar__status avatar__status--' + status} /> : null}
-  </span>
+/** Initials in the colour of the voter's status; `team` for team members (pink). */
+export const Avatar = ({ name, size, status, team }: { name: string; size?: 'sm' | 'lg'; status?: Status; team?: boolean }) => (
+  <span className={'avatar' + (size ? ' avatar--' + size : '') + (team ? ' avatar--team' : status ? ' avatar--' + status : '')} aria-hidden="true">{initials(name)}</span>
 );
 
 /** Animates a number from its previous value (used for headline stats). */
@@ -25,21 +21,6 @@ export function useCountUp(value: number, ms = 900) {
     return () => cancelAnimationFrame(raf);
   }, [value, ms]);
   return shown;
-}
-
-/** Circular progress (0-100) with a label in the middle. */
-export function Ring({ pct, label, size = 92 }: { pct: number; label: string; size?: number }) {
-  const r = (size - 10) / 2, c = 2 * Math.PI * r;
-  return (
-    <div className="ring" role="img" aria-label={`${pct}% ${label}`}>
-      <svg viewBox={`0 0 ${size} ${size}`} width="100%" height="100%">
-        <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#86efac" /><stop offset="100%" stopColor="#f6e2a8" /></linearGradient></defs>
-        <circle className="ring__track" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="8" />
-        <circle className="ring__bar" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="8" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, Math.max(0, pct)) / 100)} />
-      </svg>
-      <span className="ring__label"><span><b>{pct}%</b><small>{label}</small></span></span>
-    </div>
-  );
 }
 
 export const StatusBadge = ({ s }: { s: Status }) =>
@@ -81,10 +62,10 @@ export function ListSkeleton({ n = 4 }: { n?: number }) {
       {Array.from({ length: n }, (_, i) => (
         <div key={i} className="member" style={{ padding: 16 }}>
           <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
-            <Skeleton h={44} w={44} r={22} />
+            <Skeleton h={44} w={44} r={24} />
             <div className="stack grow" style={{ gap: 8, flex: 1 }}><Skeleton h={18} w="60%" /><Skeleton h={13} w="85%" /><Skeleton h={13} w="40%" /></div>
           </div>
-          <div className="row" style={{ marginTop: 14 }}><Skeleton h={44} w="60%" r={14} /><Skeleton h={44} w={44} r={14} /><Skeleton h={44} w={44} r={14} /></div>
+          <div className="row" style={{ marginTop: 14 }}><Skeleton h={48} w="60%" r={14} /><Skeleton h={48} w={52} r={14} /><Skeleton h={48} w={52} r={14} /></div>
         </div>
       ))}
     </div>
@@ -94,7 +75,7 @@ export function ListSkeleton({ n = 4 }: { n?: number }) {
 export function Empty({ icon, title, children, action }: { icon: IconName; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty card">
-      <span className="empty__icon"><Icon n={icon} s={28} /></span>
+      <span className="empty__icon"><Icon n={icon} s={36} w={1.8} /></span>
       <b>{title}</b>
       {children && <span className="muted">{children}</span>}
       {action}

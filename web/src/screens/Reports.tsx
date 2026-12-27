@@ -3,7 +3,7 @@ import { useAreaData } from '../app/context';
 import { sb } from '../lib/supabase';
 import { fmt, shortName, STATUS, wardLabel } from '../lib/text';
 import type { ActivityRow } from '../lib/types';
-import { Icon } from '../ui/Icon';
+import { WhatsAppIcon } from '../ui/Icon';
 import { Avatar, Empty, Skeleton } from '../ui/parts';
 
 const DAY = 864e5;
@@ -63,7 +63,7 @@ export function Reports() {
   }, [events, p, data.members]);
 
   if (err) return <Empty icon="chart" title="Could not load the report" action={<button className="btn btn--primary" onClick={load}>Try again</button>}>{err}</Empty>;
-  if (!r) return <div className="stack"><Skeleton h={38} r={19} /><div className="kpis">{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={96} r={20} />)}</div><Skeleton h={200} r={20} /></div>;
+  if (!r) return <div className="stack"><Skeleton h={38} r={19} /><Skeleton h={210} r={20} /><Skeleton h={200} r={20} /></div>;
 
   const label = PERIODS.find((x) => x[0] === p)![1];
   const when = p === 'today' || p === 'yesterday' ? dateText(r.a) : dateText(r.a) + ' – ' + dateText(r.b - 1);
@@ -77,41 +77,41 @@ export function Reports() {
   const share = async () => { try { if (navigator.share) { await navigator.share({ text: summary }); return; } } catch (e) { if ((e as Error).name === 'AbortError') return; } window.open('https://wa.me/?text=' + encodeURIComponent(summary), '_blank', 'noopener'); };
 
   return (
-    <div className="stack" style={{ gap: 14 }}>
+    <div className="stack">
       <div className="chips">{PERIODS.map(([k, l]) => <button key={k} className="chip" aria-pressed={p === k} onClick={() => setP(k)}>{l}</button>)}</div>
-      <p className="muted" style={{ margin: 0 }}>{when} · <button className="btn btn--ghost" style={{ minHeight: 0, padding: 0 }} onClick={load}>Refresh</button></p>
-      <div className="kpis">
-        <div className="card kpi"><small>Contacts</small><b>{fmt(r.contacts.length)}</b><span>WA {r.cnt('whatsapp')} · SMS {r.cnt('sms')} · Call {r.cnt('call')}</span></div>
-        <div className="card kpi"><small>People reached</small><b>{fmt(r.people.size)}</b><span>different members</span></div>
-        <div className="card kpi"><small>Marked registered</small><b style={{ color: 'var(--ok)' }}>{fmt(r.regMarked)}</b><span>status changed</span></div>
-        <div className="card kpi"><small>Active team</small><b>{fmt(r.active)}</b><span>people working</span></div>
+      <div className="row" style={{ justifyContent: 'space-between', margin: '-4px 0 -6px' }}><b>{when}</b><button className="btn btn--ghost" onClick={load}>Refresh</button></div>
+      <div className="card kpis">
+        <div className="kpi kpi--main"><small>Contacts</small><b>{fmt(r.contacts.length)}</b><span>WA {r.cnt('whatsapp')} · SMS {r.cnt('sms')} · Call {r.cnt('call')}</span></div>
+        <div className="kpi"><small>People reached</small><b>{fmt(r.people.size)}</b><span>different members</span></div>
+        <div className="kpi"><small>Marked registered</small><b style={{ color: 'var(--ok)' }}>{fmt(r.regMarked)}</b><span>status changed</span></div>
+        <div className="kpi"><small>Active team</small><b>{fmt(r.active)}</b><span>people working</span></div>
       </div>
-      <button className="btn btn--whatsapp btn--lg btn--block" onClick={share}><Icon n="msg" s={20} />Share {label.toLowerCase()} report on WhatsApp</button>
+      <button className="btn btn--whatsapp btn--lg btn--block" onClick={share}><WhatsAppIcon s={23} />Share this report</button>
       <section className="card">
-        <h3 className="section-title" style={{ marginTop: 0 }}>Daily contacts · last 14 days</h3>
+        <h3 className="section-title">Contacts, last 14 days</h3>
         <div className="bars" role="img" aria-label="Daily contacts for the last 14 days">
           {r.days.map((d) => { const v = r.perDay[d] || 0; return <div key={d} className={'bar' + (d === startOfDay(Date.now()) ? ' is-today' : '')}><em>{v || ''}</em><i style={{ height: Math.max(3, Math.round((v * 100) / r.max)) + '%' }} /><small>{new Date(d).getDate()}</small></div>; })}
         </div>
       </section>
       <section className="card">
-        <h3 className="section-title" style={{ marginTop: 0 }}>Team · {label.toLowerCase()}</h3>
+        <h3 className="section-title">Team, {label.toLowerCase()}</h3>
         {r.rows.length ? r.rows.map((u, i) => (
           <div key={u.email} className="family__row" style={{ cursor: 'default' }}>
-            <span className="faint" style={{ width: 18 }}>{i + 1}</span><Avatar name={shortName(u.email)} size="sm" />
+            <b style={{ width: 16, color: 'var(--text-3)' }}>{i + 1}</b><Avatar name={shortName(u.email)} size="sm" team />
             <span style={{ flex: 1, minWidth: 0 }}><b style={{ display: 'block' }}>{shortName(u.email)}</b><span className="faint">WA {u.whatsapp} · SMS {u.sms} · Call {u.call}{u.adds ? ` · +${u.adds} added` : ''}{u.reg ? ` · ${u.reg} registered` : ''}</span></span>
             <span style={{ textAlign: 'right' }}><b style={{ display: 'block', fontSize: 20, color: 'var(--brand-600)' }}>{fmt(u.total)}</b><span className="faint">{fmt(u.people.size)} people</span></span>
           </div>
         )) : <p className="muted">No team activity in this period.</p>}
       </section>
       <section className="card stack">
-        <h3 className="section-title" style={{ margin: 0 }}>Not-registered follow-up by ward / village</h3>
-        <p style={{ margin: 0 }}><b style={{ fontSize: 24 }}>{r.nrPct}%</b> <span className="muted">{fmt(r.nrR)} of {fmt(r.nrT)} contacted in the last 30 days</span></p>
+        <h3 className="section-title" style={{ margin: 0 }}>Not registered: how many were contacted</h3>
+        <p style={{ margin: 0 }}><b style={{ fontSize: 32, fontWeight: 780, letterSpacing: '-0.04em' }}>{r.nrPct}%</b> <span className="muted" style={{ display: 'block' }}>{fmt(r.nrR)} of {fmt(r.nrT)} contacted in the last 30 days</span></p>
         {r.wards.map((w) => (
           <div key={w.ward} className="ward-row"><span>{wardLabel(w.ward)}</span><span className="progress"><i className={w.pct < 35 ? 'is-low' : ''} style={{ width: w.pct + '%' }} /></span><span style={{ textAlign: 'right' }}><b>{w.pct}%</b><br /><span className="faint">{w.reached}/{w.total}</span></span></div>
         ))}
       </section>
       <details className="card">
-        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Recent actions ({fmt(r.ev.length)})</summary>
+        <summary>Recent actions ({fmt(r.ev.length)})</summary>
         <div className="table-wrap"><table className="table"><thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Ward</th></tr></thead>
           <tbody>{r.ev.slice(0, 150).map((e, i) => <tr key={e.id || i}><td>{new Date(e.created_at).toLocaleString()}</td><td>{shortName(e.user_email)}</td><td>{e.action === 'status_change' ? 'Status → ' + (e.detail && e.detail in STATUS ? STATUS[e.detail as keyof typeof STATUS].label : 'Unknown') : LABELS[e.action] || e.action}</td><td>{e.ward ? wardLabel(e.ward) : ''}</td></tr>)}</tbody></table></div>
       </details>

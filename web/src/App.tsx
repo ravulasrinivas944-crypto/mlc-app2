@@ -8,6 +8,7 @@ import { nav, useNav, type Tab } from './nav/nav';
 import { MemberDetail } from './screens/MemberDetail';
 import { MemberForm } from './screens/MemberForm';
 import { MemberList } from './screens/MemberList';
+import { MlaBooth, MlaHome } from './screens/Mla';
 import { Home } from './screens/Home';
 import { Login } from './screens/Login';
 import { Messages } from './screens/Messages';
@@ -90,13 +91,15 @@ export function App() {
   if (app.session === undefined) return splashEl || <div className="center-screen" />;
   if (!app.session) return <>{<Login />}{splashEl}</>;
   // after login: pick the area first (saved on the phone; can be changed later from Home or Settings)
-  if (!app.area) return <div className="app app--no-nav"><main className="page"><AreaPicker /></main>{splashEl}</div>;
+  if (!app.area) return <div className="app app--no-nav app--first"><main className="page"><AreaPicker /></main>{splashEl}</div>;
 
   const member = route.screen === 'detail' ? data.byId.get(route.sel) : undefined;
+  const ids = route.navIds, at = route.screen === 'detail' ? ids.indexOf(route.sel) : -1;
   const titles: Record<string, [string, string]> = {
-    home: ['MLC Connect', area.short], ward: [wardLabel(route.ward), fmt(adata.members.filter((m) => m.ward === route.ward).length) + ' members'],
-    all: ['All members', fmt(adata.members.length) + ' members · ' + area.short], detail: [member?.name || 'Member', member ? wardLabel(member.ward) : ''],
+    home: ['MLC Connect', ''], ward: [wardLabel(route.ward), fmt(adata.members.filter((m) => m.ward === route.ward).length) + ' members'],
+    all: ['All members', fmt(adata.members.length) + ' members · ' + area.short], detail: [at >= 0 && ids.length > 1 ? `${fmt(at + 1)} of ${fmt(ids.length)}` : 'Member', member ? wardLabel(member.ward) : ''],
     form: [route.edit ? 'Edit member' : 'Add member', ''], messages: ['Messages', ''], settings: ['Settings', ''], reports: ['Reports', area.short], team: ['Team members', ''], area: ['Change area', ''],
+    mla: ['MLA voters', ''], mlapart: ['Booth ' + route.ward, 'MLA voters'],
   };
   const [title, sub] = titles[route.screen];
   const more = app.isViewer ? null : route.screen === 'detail' && member ? () => fb.sheet([
@@ -114,24 +117,30 @@ export function App() {
     case 'messages': body = app.isViewer ? null : <Messages />; break;
     case 'reports': body = app.isAdmin ? <Reports /> : null; break;
     case 'team': body = app.isAdmin ? <TeamAdmin /> : null; break;
+    case 'mla': body = app.isViewer ? null : <MlaHome />; break;
+    case 'mlapart': body = app.isViewer ? null : <MlaBooth key={route.ward} part={Number(route.ward)} />; break;
     case 'area': body = <AreaPicker />; break;
     default: body = <Settings />;
   }
   const tabs: [Tab, IconName, string][] = [['home', 'home', 'Home'], ['all', 'users', 'Members'], ...(app.isViewer ? [] : [['messages', 'msg', 'Messages'] as [Tab, IconName, string]]), ['settings', 'gear', 'Settings']];
   const NavBtn = ([t, i, l]: [Tab, IconName, string]) => (
-    <button key={t} className="nav__btn" aria-current={route.tab === t ? 'page' : undefined} onClick={() => nav.tab(t)}><span className="nav__pill"><Icon n={i} s={21} /></span>{l}</button>
+    <button key={t} className="nav__btn" aria-current={route.tab === t ? 'page' : undefined} onClick={() => nav.tab(t)}><span className="nav__pill"><Icon n={i} s={24} w={route.tab === t && i === 'gear' ? 1 : 2} solid={route.tab === t} /></span>{l}</button>
   );
 
   return (
-    <div className={'app' + (app.isViewer ? ' is-viewer' : '') + (route.screen === 'detail' || route.screen === 'form' ? ' app--no-nav' : '')}>
+    <div className={'app' + (app.isViewer ? ' is-viewer' : '') + (['detail', 'form', 'mla', 'mlapart'].includes(route.screen) ? ' app--no-nav' : '')}>
       <header ref={header} className="header">
         <div className="header__bar">
           {route.screen === 'home' && route.depth === 0
-            ? <div className="brandmark"><span className="brandmark__logo" aria-hidden="true">MLC</span><span><b>Connect</b><small>{area.short}</small></span></div>
-            : <><button className="icon-btn icon-btn--soft" aria-label="Back" onClick={() => nav.back()}><Icon n="back" s={20} /></button>
+            ? <div className="brandmark"><span className="brandmark__logo">MLC</span>Connect</div>
+            : <><button className="icon-btn icon-btn--soft" aria-label="Back" onClick={() => nav.back()}><Icon n="arrow" s={23} w={2.4} /></button>
               <div className="header__title"><b>{title}</b>{sub && <small>{sub}</small>}</div></>}
           {(data.pending > 0 || !data.online) && <span className={'sync-pill' + (data.online ? '' : ' sync-pill--off')} title="Changes are saved on this phone and sent when online"><Icon n={data.online ? 'cloud' : 'cloudOff'} s={14} />{data.online ? `Sending ${data.pending}` : data.pending ? `${data.pending} waiting` : 'Offline'}</span>}
-          {more && <button className="icon-btn icon-btn--soft" aria-label="More options" onClick={more}><Icon n="more" s={20} /></button>}
+          {at >= 0 && ids.length > 1 && <>
+            <button className="icon-btn icon-btn--soft" aria-label="Previous member" disabled={at === 0} onClick={() => nav.step(ids[at - 1], 'prev')}><Icon n="back" s={21} w={2.4} /></button>
+            <button className="icon-btn icon-btn--soft" aria-label="Next member" disabled={at === ids.length - 1} onClick={() => nav.step(ids[at + 1], 'next')}><Icon n="fwd" s={21} w={2.4} /></button>
+          </>}
+          {more && <button className="icon-btn icon-btn--soft" aria-label="More options" onClick={more}><Icon n="more" s={21} w={2.6} /></button>}
           {route.screen === 'home' && route.depth === 0 && <button className="me" aria-label="Settings" onClick={() => nav.tab('settings')}>{initials(app.name)}</button>}
         </div>
       </header>

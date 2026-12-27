@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Icon, type IconName } from './Icon';
 
 type Confirm = { kind: 'confirm'; title: string; body?: string; ok: string; danger?: boolean; resolve: (v: boolean) => void };
-type Prompt = { kind: 'prompt'; title: string; body?: string; label: string; value: string; ok: string; resolve: (v: string | null) => void };
+type Prompt = { kind: 'prompt'; title: string; body?: string; label: string; value: string; ok: string; tel?: boolean; resolve: (v: string | null) => void };
 export type SheetItem = { icon: IconName; label: string; onClick: () => void; danger?: boolean };
 type Sheet = { kind: 'sheet'; title?: string; items: SheetItem[]; resolve: () => void };
 type Modal = Confirm | Prompt | Sheet;
@@ -11,7 +11,7 @@ type Toast = { text: string; error?: boolean; id: number };
 
 interface Feedback {
   confirm: (o: { title: string; body?: string; ok?: string; danger?: boolean }) => Promise<boolean>;
-  prompt: (o: { title: string; body?: string; label: string; value?: string; ok?: string }) => Promise<string | null>;
+  prompt: (o: { title: string; body?: string; label: string; value?: string; ok?: string; tel?: boolean }) => Promise<string | null>;
   sheet: (items: SheetItem[], title?: string) => void;
   toast: (text: string, error?: boolean) => void;
 }
@@ -72,7 +72,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 {modal.body && <p className="sheet__body">{modal.body}</p>}
                 {modal.kind === 'prompt' && (
                   <label className="field"><span className="field__label">{modal.label}</span>
-                    <input ref={input} className="input" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') done(); }} />
+                    <input ref={input} className="input" {...(modal.tel ? { type: 'tel', inputMode: 'numeric' as const, maxLength: 16 } : {})} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') done(); }} />
                   </label>
                 )}
                 <div className="sheet__actions">

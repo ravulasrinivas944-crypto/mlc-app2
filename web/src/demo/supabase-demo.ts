@@ -15,12 +15,17 @@ const members: Row[] = Array.from({ length: 420 }, (_, i) => ({
 }));
 // a few Thipparthy Mandal voters (wards are village names)
 ['Thipparthy', 'Kesharajupally', 'Pajjur', 'Mamidala', 'Other villages'].forEach((v, k) => { for (let j = 0; j < 12; j++) members.push({ ...members[k * 12 + j], id: uuid(1000 + k * 12 + j), ward: v, village: v === 'Other villages' ? 'Kanagal' : v, house: `${k + 1}-${j + 3}` }); });
+// made-up MLA voters (the real roll is never in the code)
+const booths = ['Grama Panchayat Office, Sample Village', 'Primary School (East), Model Nagar', 'Primary School (West), Model Nagar', 'High School Room 1, Demo Colony', 'High School Room 2, Demo Colony', 'Junior College, Test Road'];
+const mlaVoters: Row[] = booths.flatMap((_, b) => Array.from({ length: b === 0 ? 1130 : 180 + b * 37 }, (_x, i) => { return { part_no: b + 1, serial: i + 1, name: pick(first) + ' ' + pick(last), rel_type: pick(['F', 'H']), rel_name: pick(first) + ' ' + pick(last), house: `${b + 1}-${Math.floor(i / 4) + 1}`, age: 18 + Math.floor(rnd() * 65), gender: pick(['M', 'F']), epic: 'DEMO' + String((b + 1) * 10000 + i) }; }));
+const mlaParts: Row[] = booths.map((name, b) => { const l = mlaVoters.filter((v) => v.part_no === b + 1); return { part_no: b + 1, name, voters: l.length, male: l.filter((v) => v.gender === 'M').length, female: l.filter((v) => v.gender === 'F').length }; });
 const emails = ['lakshmi99@example.test', 'ramesh.k@example.test', 'ravulasrinivas994@gmail.com'];
 const activity: Row[] = Array.from({ length: 160 }, (_, i) => ({
   id: i + 1, user_email: pick(emails), user_id: 'u', action: pick(['contact_whatsapp', 'contact_whatsapp', 'contact_call', 'contact_sms']), record_count: 1,
   created_at: new Date(now - rnd() * 12 * 86400e3).toISOString(), member_id: uuid(1 + Math.floor(rnd() * 200)), ward: '3', detail: null,
 }));
-const db: Record<string, Row[]> = { members, member_deletions: [], tester_activity: activity, app_settings: [] };
+const db: Record<string, Row[]> = { members, member_deletions: [], tester_activity: activity, app_settings: [], mla_parts: location.search.includes('nomla') ? [] : mlaParts, mla_voters: mlaVoters };
+if (location.search.includes('nomla')) mlaVoters.length = 0;
 (window as any).__demoDb = db;
 // ?viewer: sign in as a view-only login (reads the masked view, like the real server)
 const asViewer = location.search.includes('viewer');
@@ -50,10 +55,10 @@ class Q {
   run() {
     if (!navigator.onLine) return { data: null, error: { message: 'TypeError: Failed to fetch' } };
     const T = (db[this.t] ||= []); const m = (r: Row) => this.f.every((f) => f(r)); const ts = new Date().toISOString(); let data: any;
-    if (this.op === 'select') { data = T.filter(m); for (const [k, asc] of [...this.sorts].reverse()) data.sort((a: Row, b: Row) => (asc ? 1 : -1) * String(a[k]).localeCompare(String(b[k]))); if (this.rng) data = data.slice(this.rng[0], this.rng[1] + 1); }
+    if (this.op === 'select') { data = T.filter(m); for (const [k, asc] of [...this.sorts].reverse()) data.sort((a: Row, b: Row) => (asc ? 1 : -1) * String(a[k]).localeCompare(String(b[k]), undefined, { numeric: typeof a[k] === 'number' })); if (this.rng) data = data.slice(this.rng[0], this.rng[1] + 1); }
     else if (this.op === 'insert') { data = [].concat(this.payload).map((r: Row) => ({ created_at: ts, ...r, updated_at: ts })); T.push(...data); }
     else if (this.op === 'update') { data = T.filter(m); data.forEach((r: Row) => Object.assign(r, this.payload, { updated_at: ts })); }
-    else if (this.op === 'upsert') { [].concat(this.payload).forEach((p: Row) => { const i = T.findIndex((r) => r.key === p.key); if (i >= 0) T[i] = p; else T.push(p); }); data = this.payload; }
+    else if (this.op === 'upsert') { [].concat(this.payload).forEach((p: Row) => { const i = T.findIndex((r) => ('part_no' in p ? r.part_no === p.part_no && r.serial === p.serial : r.key === p.key)); if (i >= 0) T[i] = p; else T.push(p); }); data = this.payload; }
     else { db[this.t] = T.filter((r) => !m(r)); data = []; }
     data = JSON.parse(JSON.stringify(data));
     return { data: this.one ? data[0] || null : data, error: null };
@@ -67,6 +72,10 @@ const team = [{ id: 'demo-admin', email: 'ravulasrinivas994@gmail.com', name: 'S
 export const SUPA_URL = 'demo', SUPA_KEY = 'demo', LOGIN_KEY = 'demo-login';
 export const sb: any = {
   from: (t: string) => new Q(t),
+  rpc: async (f: string, { q, p_part, p_serial, p_phone }: any) => { await new Promise((r) => setTimeout(r, 150));
+    if (!navigator.onLine) return { data: null, error: { message: 'TypeError: Failed to fetch' } };
+    if (f === 'mla_set_phone') { mlaVoters.find((v) => v.part_no === p_part && v.serial === p_serial)!.phone = p_phone; mlaParts.find((p) => p.part_no === p_part)!.phones = mlaVoters.filter((v) => v.part_no === p_part && v.phone).length; return { data: null, error: null }; }
+    const w = q.toLowerCase().split(/\s+/).filter(Boolean); return { data: mlaVoters.filter((v) => w.every((x: string) => `${v.name} ${v.rel_name} ${v.house} ${v.epic}`.toLowerCase().includes(x))).slice(0, 60), error: null }; },
   channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {},
   auth: { getSession: async () => ({ data: { session: location.search.includes('login') ? null : session } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), signOut: async () => ({}), signInWithPassword: async () => ({}) },
   functions: { invoke: async (_n: string, { body }: any) => {
