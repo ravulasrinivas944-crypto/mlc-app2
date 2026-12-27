@@ -1,4 +1,0 @@
-/* Team portal: same app and styles as the main site (../style.css), with a wider layout on laptops */
-@media (min-width:800px){
-  .page>.pad{max-width:1400px}
-}

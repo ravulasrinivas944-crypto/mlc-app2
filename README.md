@@ -20,7 +20,7 @@ The app is used as a shared, team-facing tool with Supabase-backed data and nati
 - Optional photo attachment for WhatsApp outreach
 - Per-user contact status tracking and tester activity logs
 - Offline-friendly local caching with live online synchronization
-- Separate responsive portal at `/portal/` for team access on mobile browsers
+- The old portal address `/portal/` opens the app
 - Android release builds signed with a persistent keystore for update-safe installs
 
 ## Tech stack
@@ -46,7 +46,6 @@ The app is used as a shared, team-facing tool with Supabase-backed data and nati
 ├── package.json          # Node dependencies
 ├── vendor/               # Third-party libraries
 ├── icons/                # App icons and assets
-├── portal/               # Responsive team portal
 ├── native/               # Android patching support scripts
 ├── supabase/             # Supabase SQL/config assets
 ├── .github/workflows/    # GitHub Actions automation
@@ -73,9 +72,9 @@ Each member card shows the latest Call/SMS/WhatsApp click status for a signed-in
 
 The app can record tester sign-ins, member changes, and outreach clicks in a dedicated activity table. This is especially useful for review by the configured admin account.
 
-### Responsive portal
+### Old portal address
 
-A separate portal is published under `/portal/` and shares the same app data, account access, and records as the main site. This is useful when the same system is accessed from mobile Safari with an Add to Home Screen flow.
+`/portal/` was a separate team portal. It now sends people to the app, which works in every mobile browser; the login saved on the phone is the same.
 
 ## Local development
 
@@ -148,7 +147,7 @@ Then open the Android project in Android Studio or build via Gradle.
 
 The repo includes `.github/workflows/pages.yml`, which prepares the site and deploys it to GitHub Pages on pushes to `main`.
 
-The build step copies the main app assets into a `dist` folder and includes the `/portal/` directory.
+The build step copies the main app assets into a `dist` folder and adds a page at `/portal/` that opens the app.
 
 ### Android APK release
 
