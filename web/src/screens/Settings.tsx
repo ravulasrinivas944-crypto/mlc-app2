@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useApp, useData } from '../app/context';
 import { duplicateIndex, HEADER_MAP, normStatus, parseCSV, toCSV } from '../lib/csv';
-import { sb } from '../lib/supabase';
 import { ADMIN_EMAIL, ago, fmt, WARDS, wardLabel } from '../lib/text';
 import { areaById, THIPPARTHY_VILLAGES } from '../lib/areas';
 import type { Member } from '../lib/types';
@@ -86,7 +85,7 @@ export function Settings() {
       <section className="card stack">
         <h3 className="h3">Account</h3>
         <p className="muted" style={{ margin: 0 }}>Signed in as {app.email}. Call/SMS/WhatsApp taps are shown to the team so nobody contacts the same person twice. Activity is visible to {ADMIN_EMAIL}. Passwords and message text are never recorded.</p>
-        <button className="btn btn--danger" onClick={async () => { if (await fb.confirm({ title: 'Log out?', body: data.pending ? `${data.pending} changes have not been sent yet and will be lost.` : 'Members saved on this phone will be removed.', ok: 'Log out', danger: true })) { await store.signOutAndForget(); await sb.auth.signOut(); nav.back(); } }}><Icon n="logout" s={18} />Log out</button>
+        <button className="btn btn--danger" onClick={async () => { if (await fb.confirm({ title: 'Log out?', body: data.pending ? `${data.pending} changes have not been sent yet and will be lost.` : 'Members saved on this phone will be removed.', ok: 'Log out', danger: true })) { await app.logOut(); nav.back(); } }}><Icon n="logout" s={18} />Log out</button>
       </section>
 
       <section className="card">

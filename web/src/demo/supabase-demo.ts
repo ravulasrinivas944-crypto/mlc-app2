@@ -64,7 +64,7 @@ const session = asViewer ? { user: { id: 'demo-viewer', email: 'brs@gmail.com', 
 const team = [{ id: 'demo-admin', email: 'ravulasrinivas994@gmail.com', name: 'Srinivas', last_sign_in_at: new Date().toISOString(), disabled: false, admin: true },
   { id: 'u2', email: 'lakshmi99@example.test', name: 'Lakshmi', last_sign_in_at: new Date(now - 3600e3).toISOString(), disabled: false, admin: false }];
 
-export const SUPA_URL = 'demo', SUPA_KEY = 'demo';
+export const SUPA_URL = 'demo', SUPA_KEY = 'demo', LOGIN_KEY = 'demo-login';
 export const sb: any = {
   from: (t: string) => new Q(t),
   channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {},

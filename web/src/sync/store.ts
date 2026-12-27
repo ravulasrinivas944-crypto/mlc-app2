@@ -5,10 +5,12 @@
    - Edits are applied on screen immediately and saved in an outbox; the outbox is sent when online,
      so team members can keep working without signal. */
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { ls } from '../lib/ls';
 import { sb } from '../lib/supabase';
 import { byStreetThenName, fromRow, toRow } from '../lib/text';
 import type { ActivityRow, ContactAction, Member, MemberRow } from '../lib/types';
 import { idbClear, idbGet, idbSet } from './idb';
+import { allowRenew } from './login';
 import { addTeamContact, advanceCursor, afterCursor, enqueue, isNetworkError, mergeRows, type Op, type TeamMap } from './merge';
 
 export type Phase = 'boot' | 'loading' | 'ready';
@@ -23,18 +25,28 @@ export interface SyncState {
   lastSync: string;
   lastFull: string;
   message: string;
+  /** view-only login: reads the server's masked view (no real phone numbers) and never sends changes */
+  viewer: boolean;
 }
 
 const PAGE = 1000, FULL_EVERY_MS = 3 * 864e5, TEAM_DAYS = 60;
+const empty = () => ({ phase: 'boot' as Phase, members: [], byId: new Map<string, Member>(), team: {}, pending: 0, syncing: false, lastSync: '', lastFull: '', message: '', viewer: false });
+/** The server's last answer to "is this login view-only?", kept on the phone for starts without signal. */
+const roleKey = (uid: string) => 'mlc_viewer_' + uid;
+type User = { id: string; email: string };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
 
 export class Store {
-  state: SyncState = { phase: 'boot', members: [], byId: new Map(), team: {}, pending: 0, online: typeof navigator === 'undefined' ? true : navigator.onLine, syncing: false, lastSync: '', lastFull: '', message: '' };
+  state: SyncState = { ...empty(), online: typeof navigator === 'undefined' ? true : navigator.onLine };
+  /** First wait before trying again after a failed update; it doubles with every failure (up to 2 minutes). */
+  retryMs = 30_000;
   private listeners = new Set<() => void>();
   private outbox: Op[] = [];
   private cursor = ''; private delCursor = ''; private teamCursor = '';
-  private user: { id: string; email: string } | null = null;
+  private user: User | null = null;
+  private roleChecked = false;
   private channels: RealtimeChannel[] = [];
+  private retryTimer: ReturnType<typeof setTimeout> | null = null; private fails = 0;
   private flushing = false; private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private applyTimer: ReturnType<typeof setTimeout> | null = null; private incoming: MemberRow[] = [];
   onError: (text: string) => void = () => {};
@@ -49,20 +61,22 @@ export class Store {
   }
 
   /* ---------- start / stop ---------- */
-  /** View-only logins read the server's masked view (no real phone numbers) and never send changes. */
-  private viewer = false;
+  private get viewer() { return this.state.viewer; }
   private get membersTable() { return this.viewer ? 'members_masked' : 'members'; }
 
-  async start(user: { id: string; email: string; viewer?: boolean }) {
-    if (this.user && this.user.id === user.id && this.viewer === !!user.viewer) return;
+  /** Shows the copy saved on the phone at once. Everything that needs the server comes after it, in sync(). */
+  async start(user: User) {
+    if (this.user?.id === user.id) return;
     this.stop();
-    this.viewer = !!user.viewer;
-    this.user = { id: user.id, email: user.email.toLowerCase() };
+    const me = this.user = { id: user.id, email: user.email.toLowerCase() };
+    this.roleChecked = false; this.outbox = []; this.cursor = this.delCursor = this.teamCursor = '';
+    this.set({ ...empty(), viewer: ls.get(roleKey(me.id)) === '1' });
     const [rows, meta, team, outbox] = await Promise.all([
       idbGet<MemberRow[]>('members:' + user.id), idbGet<{ cursor: string; delCursor: string; teamCursor: string; lastFull: string; lastSync: string }>('meta:' + user.id),
       idbGet<TeamMap>('team:' + user.id), idbGet<Op[]>('outbox:' + user.id),
     ]);
-    this.outbox = outbox || [];
+    if (this.user !== me) return; // logged out while loading
+    this.outbox = [...(outbox || []), ...this.outbox];
     if (rows && rows.length && meta) {
       this.cursor = meta.cursor; this.delCursor = meta.delCursor; this.teamCursor = meta.teamCursor;
       const byId = new Map<string, Member>(); mergeRows(byId, rows, '');
@@ -77,33 +91,71 @@ export class Store {
     await this.sync();
   }
   stop() {
+    if (this.saveTimer) this.saveNow(); // keep what was not saved yet
+    this.cancelRetry(); this.fails = 0;
     this.channels.forEach((c) => sb.removeChannel(c)); this.channels = [];
+    if (this.applyTimer) clearTimeout(this.applyTimer);
+    this.applyTimer = null; this.incoming = [];
     window.removeEventListener('online', this.onOnline); window.removeEventListener('offline', this.onOffline);
     document.removeEventListener('visibilitychange', this.onVisible);
     this.user = null;
   }
-  async signOutAndForget() { this.stop(); await idbClear(); this.outbox = []; this.cursor = this.delCursor = this.teamCursor = ''; this.set({ phase: 'boot', members: [], byId: new Map(), team: {}, pending: 0 }); }
-  private onOnline = () => { this.set({ online: true }); this.sync(); };
+  async signOutAndForget() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null; // nothing may be written after the clearing
+    this.stop(); await idbClear(); this.outbox = []; this.cursor = this.delCursor = this.teamCursor = ''; this.set({ ...empty(), viewer: this.viewer });
+  }
+  private onOnline = () => { this.fails = 0; this.set({ online: true }); this.sync(); };
   private onOffline = () => this.set({ online: false });
-  private onVisible = () => { if (document.visibilityState === 'visible') this.sync(); };
+  private onVisible = () => { if (document.visibilityState === 'visible') { this.fails = 0; this.sync(); } };
+  /** The server did not answer although the phone thinks it is online (weak signal): try again without anyone pressing a button. */
+  private retryLater() {
+    if (this.retryTimer) return;
+    this.retryTimer = setTimeout(() => { this.retryTimer = null; if (document.visibilityState === 'visible') this.sync(); }, Math.min(this.retryMs * 2 ** this.fails++, 120_000));
+  }
+  private cancelRetry() { if (this.retryTimer) clearTimeout(this.retryTimer); this.retryTimer = null; }
 
   /* ---------- download ---------- */
   async sync() {
-    if (!this.user || this.state.syncing) return;
+    const me = this.user; // a slow answer must not end up in the list of the next person who logs in
+    if (!me || this.state.syncing) return;
     if (!navigator.onLine) { this.set({ online: false, message: this.state.members.length ? '' : 'No internet connection.' }); return; }
+    this.cancelRetry(); // this try replaces the waiting one
+    allowRenew();
     this.set({ syncing: true, online: true });
     try {
+      await this.checkRole(me);
       await this.flush();
+      if (this.user !== me) return;
       const needFull = !this.cursor || !this.state.lastFull || Date.now() - Date.parse(this.state.lastFull) > FULL_EVERY_MS;
-      if (needFull) await this.fullDownload(); else await this.deltaDownload();
-      await this.teamDownload();
+      if (needFull) await this.fullDownload(me); else await this.deltaDownload(me);
+      await this.teamDownload(me);
+      if (this.user !== me) return;
       this.set({ lastSync: new Date().toISOString(), message: '' });
+      if (!this.retryTimer) this.fails = 0; // (a waiting retry means an edit could not be sent)
       this.scheduleSave();
     } catch (e) {
+      if (this.user !== me) return;
       this.set({ message: isNetworkError(e) ? (this.state.members.length ? 'Offline. Showing saved data.' : 'No internet connection.') : 'Could not update: ' + String((e as Error).message || e) });
-    } finally { this.set({ syncing: false }); }
+      this.retryLater();
+    } finally { if (this.user === me) this.set({ syncing: false }); }
   }
-  private async fullDownload() {
+  /** Asks the server, once per start, whether this login is view-only. It decides which list may be downloaded. */
+  private async checkRole(me: User) {
+    if (this.roleChecked) return;
+    const { data, error } = await sb.from('app_viewers').select('email').limit(1);
+    if (error) { if (isNetworkError(error)) throw error; return; } // no usable answer: the last one still counts
+    if (this.user !== me) return;
+    const viewer = !!data?.length;
+    if (viewer !== this.viewer) { // changed by the admin: the copy on the phone has the wrong phone numbers
+      this.cursor = '';
+      this.set({ viewer, phase: 'loading', members: [], byId: new Map() });
+      await idbSet('members:' + me.id, []);
+    }
+    ls.set(roleKey(me.id), viewer ? '1' : null);
+    this.roleChecked = true;
+  }
+  private async fullDownload(me: User) {
     const byId = new Map<string, Member>();
     let cursor = '';
     for (let from = 0; ; from += PAGE) {
@@ -112,6 +164,7 @@ export class Store {
       mergeRows(byId, data as MemberRow[], ''); cursor = advanceCursor(cursor, data as MemberRow[]);
       if (!data || data.length < PAGE) break;
     }
+    if (this.user !== me) return;
     this.cursor = cursor || new Date().toISOString() + '|';
     // deletions after this download happen later than the newest row we saw (server clock, not the phone's)
     this.delCursor = cursor.split('|')[0] || '1970-01-01T00:00:00Z';
@@ -119,7 +172,7 @@ export class Store {
     this.set({ phase: 'ready', lastFull: new Date().toISOString() });
     this.publish(byId);
   }
-  private async deltaDownload() {
+  private async deltaDownload(me: User) {
     const byId = new Map(this.state.byId);
     let cursor = this.cursor, changed = 0;
     for (;;) { // keyset paging: each page starts after the last row of the previous one
@@ -131,14 +184,15 @@ export class Store {
     const del = await sb.from('member_deletions').select('member_id,deleted_at').gt('deleted_at', this.delCursor).order('deleted_at').limit(5000);
     if (del.error) {
       // Server not prepared for delta sync yet (supabase/sync-v2.sql): fall back to a full download
-      if (/member_deletions|does not exist|schema cache/i.test(del.error.message)) { await this.fullDownload(); return; }
+      if (/member_deletions|does not exist|schema cache/i.test(del.error.message)) { await this.fullDownload(me); return; }
       throw del.error;
     }
+    if (this.user !== me) return;
     for (const d of del.data || []) { byId.delete(String(d.member_id)); if (d.deleted_at > this.delCursor) this.delCursor = d.deleted_at; }
     this.cursor = cursor;
     if (changed || (del.data || []).length) { this.applyOutboxLocally(byId); this.publish(byId); }
   }
-  private async teamDownload() {
+  private async teamDownload(me: User) {
     const since = this.teamCursor || new Date(Date.now() - TEAM_DAYS * 864e5).toISOString();
     const team: TeamMap = { ...this.state.team };
     let latest = this.teamCursor;
@@ -149,6 +203,7 @@ export class Store {
       for (const e of data as ActivityRow[]) { addTeamContact(team, e); if (!latest || e.created_at > latest) latest = e.created_at; }
       if (!data || data.length < PAGE) break;
     }
+    if (this.user !== me) return;
     this.teamCursor = latest || since;
     this.set({ team });
   }
@@ -176,7 +231,9 @@ export class Store {
     this.saveTimer = setTimeout(() => this.saveNow(), 1500);
   }
   private async saveNow() {
-    if (!this.user) return;
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    if (!this.user || this.state.phase === 'boot') return; // 'boot': the saved copy is still loading and must not be replaced by an empty list
     const id = this.user.id;
     const rows = this.state.members.map((m) => ({ ...toRow(m), updated_at: m.updatedAt }));
     await Promise.all([
@@ -248,7 +305,7 @@ export class Store {
         const op = this.outbox[0];
         try { await this.send(op); }
         catch (e) {
-          if (isNetworkError(e)) break;
+          if (isNetworkError(e) || /jwt/i.test(String((e as Error).message))) { this.retryLater(); break; } // no signal, or the login needs renewing
           this.onError(this.describe(op) + ': ' + String((e as Error).message || e));
           if (op.k === 'member.update' || op.k === 'member.delete') this.refetch(op.id);
         }
@@ -286,7 +343,8 @@ export class Store {
     }
   }
   private async refetch(id: string) {
-    const { data } = await sb.from(this.membersTable).select('*').eq('id', id).maybeSingle();
+    const { data, error } = await sb.from(this.membersTable).select('*').eq('id', id).maybeSingle();
+    if (error) return; // no answer does not mean the member is gone
     const byId = new Map(this.state.byId);
     if (data) mergeRows(byId, [data as MemberRow], ''); else byId.delete(id);
     this.publish(byId);

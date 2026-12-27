@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sb } from '../lib/supabase';
+import { isNetworkError } from '../sync/merge';
 import { Monuments } from '../ui/Splash';
 
 export function Login() {
@@ -11,7 +12,7 @@ export function Login() {
     setBusy(true); setErr('');
     const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password: pw });
     setBusy(false);
-    if (error) setErr(navigator.onLine ? 'Wrong email or password.' : 'No internet connection.');
+    if (error) setErr(isNetworkError(error) ? 'No internet connection. Try again when you have signal.' : 'Wrong email or password.');
   }
   return (
     <div className="login-screen">
